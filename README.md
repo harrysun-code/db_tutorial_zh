@@ -1,10 +1,10 @@
-# Let's Build a Simple Database
+# 一起来构建一个简单的数据库
 
-[View rendered tutorial](https://cstack.github.io/db_tutorial/) (with more details on what this is.)
+[查看渲染后的教程](https://cstack.github.io/db_tutorial/)（可了解更多关于本项目的细节。）
 
-## Notes to myself
+## 给自己的笔记
 
-Run site locally:
+本地运行站点：
 ```
 bundle exec jekyll serve
 ```

@@ -1,11 +1,11 @@
 ---
-title: Part 5 - Persistence to Disk
+title: 第 5 部分 - 持久化到磁盘
 date: 2017-09-08
 ---
 
-> "Nothing in the world can take the place of persistence." -- [Calvin Coolidge](https://en.wikiquote.org/wiki/Calvin_Coolidge)
+> "世上没有什么能取代坚持。" —— [卡尔文·柯立芝](https://en.wikiquote.org/wiki/Calvin_Coolidge)
 
-Our database lets you insert records and read them back out, but only as long as you keep the program running. If you kill the program and start it back up, all your records are gone. Here's a spec for the behavior we want:
+我们的数据库能让你插入记录再读出来，但前提是你一直让程序运行着。如果你杀掉进程再重新启动，所有记录就都没了。下面是期望行为的测试：
 
 ```ruby
 it 'keeps data after closing connection' do
@@ -29,15 +29,15 @@ it 'keeps data after closing connection' do
 end
 ```
 
-Like sqlite, we're going to persist records by saving the entire database to a file.
+和 sqlite 一样，我们要通过把整个数据库保存到文件里来持久化记录。
 
-We already set ourselves up to do that by serializing rows into page-sized memory blocks. To add persistence, we can simply write those blocks of memory to a file, and read them back into memory the next time the program starts up.
+我们之前把行序列化成页大小的内存块，已经为此做好了准备。要加上持久化，只需把这些内存块写进文件，并在下次程序启动时把它们读回内存即可。
 
-To make this easier, we're going to make an abstraction called the pager. We ask the pager for page number `x`, and the pager gives us back a block of memory. It first looks in its cache. On a cache miss, it copies data from disk into memory (by reading the database file).
+为了更方便，我们要做一个叫做“页管理器”（pager）的抽象。我们向页管理器索要第 `x` 页，它就返回一块内存。它先查自己的缓存；如果缓存未命中，它就把数据从磁盘复制进内存（通过读取数据库文件）。
 
-{% include image.html url="assets/images/arch-part5.gif" description="How our program matches up with SQLite architecture" %}
+{% include image.html url="assets/images/arch-part5.gif" description="我们的程序与 SQLite 架构的对应关系" %}
 
-The Pager accesses the page cache and the file. The Table object makes requests for pages through the pager:
+Pager 访问页缓存和文件。Table 对象通过 pager 来请求页：
 
 ```diff
 +typedef struct {
@@ -53,11 +53,11 @@ The Pager accesses the page cache and the file. The Table object makes requests 
  } Table;
 ```
 
-I'm renaming `new_table()` to `db_open()` because it now has the effect of opening a connection to the database. By opening a connection, I mean:
+我把 `new_table()` 重命名为 `db_open()`，因为它现在具有打开数据库连接的效果。所谓打开连接，指的是：
 
-- opening the database file
-- initializing a pager data structure
-- initializing a table data structure
+- 打开数据库文件
+- 初始化 pager 数据结构
+- 初始化 table 数据结构
 
 ```diff
 -Table* new_table() {
@@ -74,7 +74,7 @@ I'm renaming `new_table()` to `db_open()` because it now has the effect of openi
  }
 ```
 
-`db_open()` in turn calls `pager_open()`, which opens the database file and keeps track of its size. It also initializes the page cache to all `NULL`s.
+`db_open()` 又会调用 `pager_open()`，后者打开数据库文件并记录它的大小。它还会把页缓存初始化为全 `NULL`。
 
 ```diff
 +Pager* pager_open(const char* filename) {
@@ -104,7 +104,7 @@ I'm renaming `new_table()` to `db_open()` because it now has the effect of openi
 +}
 ```
 
-Following our new abstraction, we move the logic for fetching a page into its own method:
+顺着这个新的抽象，我们把获取页的逻辑挪到它自己的方法里：
 
 ```diff
  void* row_slot(Table* table, uint32_t row_num) {
@@ -121,7 +121,7 @@ Following our new abstraction, we move the logic for fetching a page into its ow
  }
 ```
 
-The `get_page()` method has the logic for handling a cache miss. We assume pages are saved one after the other in the database file: Page 0 at offset 0, page 1 at offset 4096, page 2 at offset 8192, etc. If the requested page lies outside the bounds of the file, we know it should be blank, so we just allocate some memory and return it. The page will be added to the file when we flush the cache to disk later.
+`get_page()` 方法包含处理缓存未命中的逻辑。我们假定各个页在数据库文件中一个接一个地保存：第 0 页在偏移 0 处，第 1 页在偏移 4096 处，第 2 页在偏移 8192 处，依此类推。如果请求的页超出了文件范围，我们就知道它应该是空白的，所以只需分配一些内存并返回它。等我们之后把缓存刷到磁盘时，这一页会被加入文件。
 
 
 ```diff
@@ -158,11 +158,11 @@ The `get_page()` method has the logic for handling a cache miss. We assume pages
 +}
 ```
 
-For now, we'll wait to flush the cache to disk until the user closes the connection to the database. When the user exits, we'll call a new method called `db_close()`, which
+目前，我们会一直等到用户关闭数据库连接时才把缓存刷到磁盘。用户退出时，我们会调用一个叫 `db_close()` 的新方法，它会：
 
-- flushes the page cache to disk
-- closes the database file
-- frees the memory for the Pager and Table data structures
+- 把页缓存刷到磁盘
+- 关闭数据库文件
+- 释放 Pager 和 Table 数据结构占用的内存
 
 ```diff
 +void db_close(Table* table) {
@@ -215,7 +215,7 @@ For now, we'll wait to flush the cache to disk until the user closes the connect
      return META_COMMAND_UNRECOGNIZED_COMMAND;
 ```
 
-In our current design, the length of the file encodes how many rows are in the database, so we need to write a partial page at the end of the file. That's why `pager_flush()` takes both a page number and a size. It's not the greatest design, but it will go away pretty quickly when we start implementing the B-tree.
+在我们当前的设计中，文件长度编码了数据库里有多少行，所以我们需要在文件末尾写入一个不完整的页。这就是为什么 `pager_flush()` 同时接收页号和大小。这不是最好的设计，但以后我们开始实现 B 树时它很快就会消失。
 
 ```diff
 +void pager_flush(Pager* pager, uint32_t page_num, uint32_t size) {
@@ -241,7 +241,7 @@ In our current design, the length of the file encodes how many rows are in the d
 +}
 ```
 
-Lastly, we need to accept the filename as a command-line argument. Don't forget to also add the extra argument to `do_meta_command`:
+最后，我们需要把文件名作为命令行参数接收进来。别忘了也给 `do_meta_command` 加上这个额外的参数：
 
 ```diff
  int main(int argc, char* argv[]) {
@@ -263,7 +263,7 @@ Lastly, we need to accept the filename as a command-line argument. Don't forget 
 -      switch (do_meta_command(input_buffer)) {
 +      switch (do_meta_command(input_buffer, table)) {
 ```
-With these changes, we're able to close then reopen the database, and our records are still there!
+有了这些改动，我们就能关闭再重新打开数据库，而记录还在！
 
 ```
 ~ ./db mydb.db
@@ -282,23 +282,21 @@ db > .exit
 ~
 ```
 
-For extra fun, let's take a look at `mydb.db` to see how our data is being stored. I'll use vim as a hex editor to look at the memory layout of the file:
+为了好玩，我们来看看 `mydb.db`，瞧瞧数据是怎么存储的。我会用 vim 当十六进制编辑器，查看文件的内存布局：
 
 ```
 vim mydb.db
 :%!xxd
 ```
-{% include image.html url="assets/images/file-format.png" description="Current File Format" %}
+{% include image.html url="assets/images/file-format.png" description="当前文件格式" %}
 
-The first four bytes are the id of the first row (4 bytes because we store a `uint32_t`). It's stored in little-endian byte order, so the least significant byte comes first (01), followed by the higher-order bytes (00 00 00). We used `memcpy()` to copy bytes from our `Row` struct into the page cache, so that means the struct was laid out in memory in little-endian byte order. That's an attribute of the machine I compiled the program for. If we wanted to write a database file on my machine, then read it on a big-endian machine, we'd have to change our `serialize_row()` and `deserialize_row()` methods to always store and read bytes in the same order.
+头四个字节是第一行数据的 id（4 字节，因为我们存的是 `uint32_t`）。它以小端字节序存储，所以最低有效字节在前（01），后面是高位字节（00 00 00）。我们用 `memcpy()` 把 `Row` 结构体中的字节复制到页缓存里，这意味着该结构体在内存中就是以小端字节序布局的。这是我所编译程序的那台机器的一个属性。如果想在一台机器上写出数据库文件、再在另一台大端机器上读取，我们就得修改 `serialize_row()` 和 `deserialize_row()` 方法，让它们始终按相同的顺序存储和读取字节。
 
-The next 33 bytes store the username as a null-terminated string. Apparently "cstack" in ASCII hexadecimal is `63 73 74 61 63 6b`, followed by a null character (`00`). The rest of the 33 bytes are unused.
+接下来的 33 个字节以空字符结尾的字符串形式存放 username。显然 "cstack" 的 ASCII 十六进制是 `63 73 74 61 63 6b`，后面跟着一个空字符（`00`）。这 33 字节中剩下的部分没有使用。
 
-The next 256 bytes store the email in the same way. Here we can see some random junk after the terminating null character. This is most likely due to uninitialized memory in our `Row` struct. We copy the entire 256-byte email buffer into the file, including any bytes after the end of the string. Whatever was in memory when we allocated that struct is still there. But since we use a terminating null character, it has no effect on behavior.
+再接下来的 256 字节以同样的方式存放 email。这里可以看到终止空字符后面有一些随机垃圾。这很可能是因为 `Row` 结构体里有未初始化的内存。我们把整个 256 字节的 email 缓冲区都复制进了文件，包括字符串结尾之后的字节。分配该结构体时内存里是什么，那些字节就还是什么。但因为我们有终止空字符，这对行为没有影响。
 
-**NOTE**: If we wanted to ensure that all bytes are initialized, it would
-suffice to use `strncpy` instead of `memcpy` while copying the `username`
-and `email` fields of rows in `serialize_row`, like so:
+**注意**：如果想确保所有字节都被初始化，只要在 `serialize_row` 中复制行的 `username` 和 `email` 字段时改用 `strncpy` 代替 `memcpy` 即可，像这样：
 
 ```diff
  void serialize_row(Row* source, void* destination) {
@@ -310,15 +308,15 @@ and `email` fields of rows in `serialize_row`, like so:
  }
 ```
 
-## Conclusion
+## 结语
 
-Alright! We've got persistence. It's not the greatest. For example if you kill the program without typing `.exit`, you lose your changes. Additionally, we're writing all pages back to disk, even pages that haven't changed since we read them from disk. These are issues we can address later.
+好啦！我们有了持久化。它不算完美。例如，如果你不输入 `.exit` 就杀掉程序，你的改动就丢了。另外，我们把所有页都写回了磁盘，甚至包括那些从磁盘读出后从未改动过的页。这些问题我们以后可以解决。
 
-Next time we'll introduce cursors, which should make it easier to implement the B-tree.
+下次我们会引入游标（cursor），它应该能让实现 B 树更容易。
 
-Until then!
+回头见！
 
-## Complete Diff
+## 完整 Diff
 ```diff
 +#include <errno.h>
 +#include <fcntl.h>
@@ -548,7 +546,7 @@ Until then!
      print_prompt();
 ```
 
-And the diff to our tests:
+测试的 diff 如下：
 ```diff
  describe 'database' do
 +  before do

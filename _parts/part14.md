@@ -1,20 +1,20 @@
 ---
-title: Part 14 - Splitting Internal Nodes
+title: 第 14 部分 - 拆分内部节点
 date: 2023-05-23
 ---
 
-The next leg of our journey will be splitting internal nodes which are unable to accommodate new keys. Consider the example below:
+旅程的下一段是拆分那些装不下新键的内部节点。请看下面的例子：
 
-{% include image.html url="assets/images/splitting-internal-node.png" description="Example of splitting an internal" %}
+{% include image.html url="assets/images/splitting-internal-node.png" description="拆分内部节点的示例" %}
 
-In this example, we add the key "11" to the tree. This will cause our root to split. When splitting an internal node, we will have to do a few things in order to keep everything straight:
+在这个例子中，我们往树里加入键 "11"。这会导致根节点拆分。拆分内部节点时，我们必须做几件事来把一切理顺：
 
-1. Create a sibling node to store (n-1)/2 of the original node's keys
-2. Move these keys from the original node to the sibling node
-3. Update the original node's key in the parent to reflect its new max key after splitting
-4. Insert the sibling node into the parent (could result in the parent also being split)
+1. 创建一个兄弟节点，用来存放原节点 (n-1)/2 的键
+2. 把这些键从原节点移到兄弟节点
+3. 更新父节点中原节点的键，以反映它拆分后的新最大键
+4. 把兄弟节点插入父节点（这可能导致父节点也被拆分）
 
-We will begin by replacing our stub code with the call to `internal_node_split_and_insert`
+我们先把空壳代码替换成对 `internal_node_split_and_insert` 的调用：
 
 ```diff
 +void internal_node_split_and_insert(Table* table, uint32_t parent_page_num,
@@ -69,17 +69,18 @@ We will begin by replacing our stub code with the call to `internal_node_split_a
      *internal_node_right_child(parent) = child_page_num;
 ```
 
-There are three important changes we are making here aside from replacing the stub:
- - First, `internal_node_split_and_insert` is forward-declared because we will be calling `internal_node_insert` in its definition to avoid code duplication.
- - In addition, we are moving the logic which increments the parent's number of keys further down in the function definition to ensure that this does not happen before the split.
- - Finally, we are ensuring that a child node inserted into an empty internal node will become that internal node's right child without any other operations being performed, since an empty internal node has no keys to manipulate. 
+除了替换空壳之外，我们这里还做了三项重要改动：
+ - 首先，`internal_node_split_and_insert` 需要前置声明，因为为了避免代码重复，我们会在它的定义里调用 `internal_node_insert`。
+ - 另外，我们把递增父节点键数的逻辑往后挪了，确保它不会在拆分之前发生。
+ - 最后，我们确保了插入空内部节点的子节点会成为该内部节点的右子节点，而不执行任何其他操作，因为空内部节点没有键可供操作。
 
-The changes above require that we be able to identify an empty node - to this end, we will first define a constant which represents an invalid page number that is the child of every empty node.
+上面的改动要求我们能够识别空节点——为此，我们先定义一个常量，表示一个无效的页号，它正是每个空节点的右子节点。
 
 ```diff
 +#define INVALID_PAGE_NUM UINT32_MAX
 ```
-Now, when an internal node is initialized, we initialize its right child with this invalid page number.
+
+现在，初始化内部节点时，我们用这个无效页号来初始化它的右子节点。
 
 ```diff
 @@ -330,6 +335,12 @@ void initialize_internal_node(void* node) {
@@ -95,9 +96,9 @@ Now, when an internal node is initialized, we initialize its right child with th
  }
 ```
 
-This step was made necessary by a problem that the comment above attempts to summarize - when initializing an internal node without explicitly initializing the right child field, the value of that field at runtime could be 0 depending on the compiler or the architecture of the machine on which the program is being executed. Since we are using 0 as our root page number, this means that a newly allocated internal node will be a parent of the root.
+这一步之所以必要，是因为上面注释试图概括的问题——初始化内部节点时如果没有显式初始化右子节点字段，那么该字段在运行时可能为 0，具体取决于编译器或运行程序的机器。由于我们用 0 作为根节点页号，这会导致新分配的内部节点成为根节点的父节点。
 
-We have introduced some guards in our `internal_node_child` function to throw an error in the case of an attempt to access an invalid page.
+我们在 `internal_node_child` 函数里添加了两个保护性检查，以避免返回指向无效页的指针：
 
 ```diff
 @@ -186,9 +188,19 @@ uint32_t* internal_node_child(void* node, uint32_t child_num) {
@@ -123,7 +124,7 @@ We have introduced some guards in our `internal_node_child` function to throw an
  }
 ```
 
-One additional guard is needed in our `print_tree` function to ensure that we do not attempt to print an empty node, as that would involve trying to access an invalid page.
+我们的 `print_tree` 函数还需要再加一道保护，以免试图打印一个空节点——那样会访问无效页。
 
 ```diff
 @@ -294,15 +305,17 @@ void print_tree(Pager* pager, uint32_t page_num, uint32_t indentation_level) {
@@ -153,7 +154,7 @@ One additional guard is needed in our `print_tree` function to ensure that we do
  }
 ```
 
-Now for the headliner, `internal_node_split_and_insert`. We will first provide it in its entirety, and then break it down by steps.
+现在来看主角 `internal_node_split_and_insert`。我们先完整给出它，再按步骤拆解。
 
 ```diff
 +void internal_node_split_and_insert(Table* table, uint32_t parent_page_num,
@@ -252,7 +253,7 @@ Now for the headliner, `internal_node_split_and_insert`. We will first provide i
 +
 ```
 
-The first thing we need to do is create a variable to store the page number of the node we are splitting (the old node from here out). This is necessary because the page number of the old node will change if it happens to be the table's root node. We also need to remember what the node's current max is, because that value represents its key in the parent, and that key will need to be updated with the old node's new maximum after the split occurs.
+我们要做的第一件事是创建一个变量来保存正在拆分的节点的页号（从现在起就叫它旧节点）。这是必要的，因为如果旧节点恰好是表的根节点，它的页号会改变。我们还需要记住这个节点当前的最大键，因为那个值代表它在父节点中的键，拆分后需要用旧节点的新最大值来更新它。
 
 ```diff
 +  uint32_t old_page_num = parent_page_num;
@@ -260,7 +261,7 @@ The first thing we need to do is create a variable to store the page number of t
 +  uint32_t old_max = get_node_max_key(table->pager, old_node);
 ```
 
-The next important step is the branching logic which depends on whether the old node is the table's root node. We will need to keep track of this value for later use; as the comment attempts to convey, we run into a problem if we do not store this information at the beginning of our function definition - if we are not splitting the root, we cannot insert our newly created sibling node into the old node's parent right away, because it does not yet contain any keys and therefore will not be placed at the right index among the other key/child pairs which may or may not already be present in the parent node.
+下一个重要步骤是根据旧节点是否是根节点来分支。我们需要记录这个值以备后用；正如注释试图表达的那样，如果在函数开头不保存这个信息，我们就会遇到问题——如果不是在拆分根节点，我们就不能马上把新建的兄弟节点插入旧节点的父节点，因为新节点此时还没有任何键，因此无法在父节点中已有（或可能已有）的键/子节点对里被放到正确的索引位置。
 
 ```diff
 +  uint32_t splitting_root = is_node_root(old_node);
@@ -284,11 +285,11 @@ The next important step is the branching logic which depends on whether the old 
 +  }
 ```
 
-Once we have settled the question of splitting or not splitting the root, we begin moving keys from the old node to its sibling. We must first move the old node's right child and set its right child field to an invalid page to indicate that it is empty. Now, we loop over the old node's remaining keys, performing the following steps on each iteration:
- 1. Obtain a reference to the old node's key and child at the current index
- 2. Insert the child into the sibling node
- 3. Update the child's parent value to point to the sibling node
- 4. Decrement the old node's number of keys
+解决完是否拆分根节点的问题后，我们开始把键从旧节点移到它的兄弟节点。我们必须先把旧节点的右子节点移过去，并把它的右子节点字段设为无效页号，表示它是空的。然后遍历旧节点剩下的键，每次迭代执行以下步骤：
+ 1. 取得旧节点当前索引处的键和子节点的引用
+ 2. 把子节点插入兄弟节点
+ 3. 更新子节点的父节点值，让它指向兄弟节点
+ 4. 递减旧节点的键数
 
 ```diff
 +  uint32_t* old_num_keys = internal_node_num_keys(old_node);
@@ -316,11 +317,11 @@ Once we have settled the question of splitting or not splitting the root, we beg
 +  }
 ```
 
-Step 4 is important, because it serves the purpose of "erasing" the key/child pair from the old node. Although we are not actually freeing the memory at that byte offset in the old node's page, by decrementing the old node's number of keys we are making that memory location inaccessible, and the bytes will be overwritten the next time a child is inserted into the old node.
+第 4 步很重要，因为它起到了从旧节点中“擦除”那组键/子节点对的作用。虽然我们并没有真正释放旧节点页中那个字节偏移处的内存，但通过递减旧节点的键数，我们让那个内存位置变得不可访问，下次有子节点插入旧节点时，那些字节就会被覆盖。
 
-Also note the behavior of our loop invariant - if our maximum number of internal node keys changes in the future, our logic ensures that both our old node and our sibling node will end up with (n-1)/2 keys after the split, with the 1 remaining node going to the parent. If an even number is chosen as the maximum number of nodes, n/2 nodes will remain with the old node while (n-1)/2 will be moved to the sibling node. This logic would be straightforward to revise as needed.
+还要注意循环不变量的行为——如果将来内部节点最大键数发生变化，我们的逻辑能确保拆分后旧节点和兄弟节点最终各有 (n-1)/2 个键，剩下的 1 个交给父节点。如果最大节点数选的是偶数，那么旧节点会保留 n/2 个节点，(n-1)/2 个被移到兄弟节点。这段逻辑很容易按需修改。
 
-Once the keys to be moved have been, we set the old node's i'th child as its right child and decrement its number of keys.
+要移动的键移动完之后，我们把旧节点的第 i 个子节点设为它的右子节点，并递减它的键数。
 
 ```diff
 +  /*
@@ -331,7 +332,7 @@ Once the keys to be moved have been, we set the old node's i'th child as its rig
 +  (*old_num_keys)--;
 ```
 
-We then insert the child node into either the old node or the sibling node depending on the value of its max key.
+然后我们根据子节点最大键的值，把它插入旧节点或兄弟节点。
 
 ```diff
 +  uint32_t max_after_split = get_node_max_key(table->pager, old_node);
@@ -342,7 +343,7 @@ We then insert the child node into either the old node or the sibling node depen
 +  *node_parent(child) = destination_page_num;
 ```
 
-Finally, we update the old node's key in its parent, and insert the sibling node and update the sibling node's parent pointer if necessary.
+最后，我们更新旧节点在父节点中的键，并在必要时插入兄弟节点、更新兄弟节点的父指针。
 
 ```diff
 +  update_internal_node_key(parent, old_max, get_node_max_key(table->pager, old_node));
@@ -353,9 +354,9 @@ Finally, we update the old node's key in its parent, and insert the sibling node
 +  }
 ```
 
-One important change required to support this new logic is in our `create_new_root` function. Before, we were only taking into account situations where the new root's children would be leaf nodes. If the new root's children are instead internal nodes, we need to do two things:
- 1. Correctly initialize the root's new children to be internal nodes
- 2. In addition to the call to memcpy, we need to insert each of the root's keys into its new left child and update the parent pointer of each of those children
+为支持这套新逻辑，还有一处重要改动在 `create_new_root` 函数里。以前我们只考虑新根节点的子节点是叶节点的情况。如果新根节点的子节点是内部节点，我们需要做两件事：
+ 1. 正确地把根节点的新子节点初始化为内部节点
+ 2. 除了调用 memcpy 之外，还需要把根节点的每个键插入到它新的左子节点中，并更新这些子节点的父指针
 
 ```diff
 @@ -661,22 +680,40 @@ void create_new_root(Table* table, uint32_t right_child_page_num) {
@@ -395,7 +396,7 @@ One important change required to support this new logic is in our `create_new_ro
  }
 ```
 
-Another important change has been made to `get_node_max_key`, as mentioned at the beginning of this article. Since an internal node's key represents the maximum of the tree pointed to by the child to its left, and that child can be a tree of arbitrary depth, we need to walk down the right children of that tree until we get to a leaf node, and then take the maximum key of that leaf node.
+如本文开头所述，`get_node_max_key` 也做了一处重要改动。由于内部节点的键表示它左侧子节点所指向的子树中的最大值，而那个子节点可能是一棵任意深度的树，所以我们需要沿着这棵树的右子节点一直往下走，直到到达叶节点，然后取该叶节点的最大键。
 
 ```diff
 +uint32_t get_node_max_key(Pager* pager, void* node) {
@@ -407,7 +408,7 @@ Another important change has been made to `get_node_max_key`, as mentioned at th
 +}
 ```
 
-We have written a single test to demonstrate that our `print_tree` function still works after the introduction of internal node splitting. 
+我们写了一个测试来证明引入内部节点拆分后，`print_tree` 函数仍然能工作。
 
 ```diff
 +  it 'allows printing out the structure of a 7-leaf-node btree' do

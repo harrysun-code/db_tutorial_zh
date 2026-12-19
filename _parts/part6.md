@@ -1,24 +1,24 @@
 ---
-title: Part 6 - The Cursor Abstraction
+title: 第 6 部分 - 游标抽象
 date: 2017-09-10
 ---
 
-This should be a shorter part than the last one. We're just going to refactor a bit to make it easier to start the B-Tree implementation.
+这一部分应该比上一部分短。我们只是做一点重构，让 B 树的实现更容易开始。
 
-We're going to add a `Cursor` object which represents a location in the table. Things you might want to do with cursors:
+我们要加一个 `Cursor` 对象，它表示表中的某个位置。你可能想用游标做的事情包括：
 
-- Create a cursor at the beginning of the table
-- Create a cursor at the end of the table
-- Access the row the cursor is pointing to
-- Advance the cursor to the next row
+- 在表的开头创建一个游标
+- 在表的末尾创建一个游标
+- 访问游标指向的那一行
+- 把游标推进到下一行
 
-Those are the behaviors we're going to implement now. Later, we will also want to:
+这些就是我们现在要实现的行为。以后我们还会想要：
 
-- Delete the row pointed to by a cursor
-- Modify the row pointed to by a cursor
-- Search a table for a given ID, and create a cursor pointing to the row with that ID
+- 删除游标指向的那一行
+- 修改游标指向的那一行
+- 在表中按给定 ID 搜索，并创建一个指向该 ID 所在行的游标
 
-Without further ado, here's the `Cursor` type:
+闲话少说，下面是 `Cursor` 类型：
 
 ```diff
 +typedef struct {
@@ -28,13 +28,13 @@ Without further ado, here's the `Cursor` type:
 +} Cursor;
 ```
 
-Given our current table data structure, all you need to identify a location in a table is the row number.
+以我们目前的表数据结构，要标识表中的一个位置，只需要行号就够了。
 
-A cursor also has a reference to the table it's part of (so our cursor functions can take just the cursor as a parameter).
+游标还持有它所属表的引用（这样我们的游标函数就只需把游标作为参数）。
 
-Finally, it has a boolean called `end_of_table`. This is so we can represent a position past the end of the table (which is somewhere we may want to insert a row).
+最后，它有一个叫 `end_of_table` 的布尔值。这是为了表示表末尾之后的位置（那正是我们可能想插入一行的地方）。
 
-`table_start()` and `table_end()` create new cursors:
+`table_start()` 和 `table_end()` 用来创建新游标：
 
 ```diff
 +Cursor* table_start(Table* table) {
@@ -56,7 +56,7 @@ Finally, it has a boolean called `end_of_table`. This is so we can represent a p
 +}
 ```
 
-Our `row_slot()` function will become `cursor_value()`, which returns a pointer to the position described by the cursor:
+我们的 `row_slot()` 函数会变成 `cursor_value()`，它返回一个指向游标所描述位置的指针：
 
 ```diff
 -void* row_slot(Table* table, uint32_t row_num) {
@@ -71,7 +71,7 @@ Our `row_slot()` function will become `cursor_value()`, which returns a pointer 
  }
 ```
 
-Advancing the cursor in our current table structure is as simple as incrementing the row number. This will be a bit more complicated in a B-tree.
+在当前的表结构中推进游标只需把行号加一。在 B 树里这会稍微复杂一些。
 
 ```diff
 +void cursor_advance(Cursor* cursor) {
@@ -82,7 +82,7 @@ Advancing the cursor in our current table structure is as simple as incrementing
 +}
 ```
 
-Finally we can change our "virtual machine" methods to use the cursor abstraction. When inserting a row, we open a cursor at the end of table, write to that cursor location, then close the cursor.
+最后我们可以把“虚拟机”的方法改成使用游标抽象。插入一行时，我们在表的末尾打开一个游标，往游标位置写入数据，然后关闭游标。
 
 ```diff
    Row* row_to_insert = &(statement->row_to_insert);
@@ -98,7 +98,7 @@ Finally we can change our "virtual machine" methods to use the cursor abstractio
  }
  ```
 
-When selecting all rows in the table, we open a cursor at the start of the table, print the row, then advance the cursor to the next row. Repeat until we've reached the end of the table.
+选择表中所有行时，我们在表的开头打开一个游标，打印这一行，然后把游标推进到下一行。重复直到到达表的末尾。
 
 ```diff
  ExecuteResult execute_select(Statement* statement, Table* table) {
@@ -119,9 +119,9 @@ When selecting all rows in the table, we open a cursor at the start of the table
  }
  ```
 
-Alright, that's it! Like I said, this was a shorter refactor that should help us as we rewrite our table data structure into a B-Tree. `execute_select()` and `execute_insert()` can interact with the table entirely through the cursor without assuming anything about how the table is stored.
+好了，就这样！正如我说过的，这是一次较短的重构，它会在我们把表数据结构改写成 B 树时帮上忙。`execute_select()` 和 `execute_insert()` 可以完全通过游标与表交互，而不需要对表的存储方式做任何假设。
 
-Here's the complete diff to this part:
+下面是本部分的完整 diff：
 ```diff
 @@ -78,6 +78,13 @@ struct {
  } Table;

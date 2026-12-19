@@ -1,13 +1,13 @@
 ---
-title: Part 4 - Our First Tests (and Bugs)
+title: 第 4 部分 - 我们的首批测试（以及 Bug）
 date: 2017-09-03
 ---
 
-We've got the ability to insert rows into our database and to print out all rows. Let's take a moment to test what we've got so far.
+我们已经能往数据库里插入行、也能打印所有行了。花点时间测试一下目前的成果吧。
 
-I'm going to use [rspec](http://rspec.info/) to write my tests because I'm familiar with it, and the syntax is fairly readable.
+我打算用 [rspec](http://rspec.info/) 来写测试，因为我熟悉它，而且它的语法相当易读。
 
-I'll define a short helper to send a list of commands to our database program then make assertions about the output:
+我会定义一个简短的辅助方法，把一组命令发给我们的数据库程序，然后对输出做断言：
 
 ```ruby
 describe 'database' do
@@ -42,7 +42,7 @@ describe 'database' do
 end
 ```
 
-This simple test makes sure we get back what we put in. And indeed it passes:
+这个简单的测试确保我们取回的数据和放进去的一致。而且它确实通过了：
 ```command-line
 bundle exec rspec
 .
@@ -51,7 +51,7 @@ Finished in 0.00871 seconds (files took 0.09506 seconds to load)
 1 example, 0 failures
 ```
 
-Now it's feasible to test inserting a large number of rows into the database:
+现在可以测试往数据库里插入大量行了：
 ```ruby
 it 'prints error message when table is full' do
   script = (1..1401).map do |i|
@@ -63,7 +63,7 @@ it 'prints error message when table is full' do
 end
 ```
 
-Running tests again...
+再次运行测试……
 ```command-line
 bundle exec rspec
 ..
@@ -72,9 +72,9 @@ Finished in 0.01553 seconds (files took 0.08156 seconds to load)
 2 examples, 0 failures
 ```
 
-Sweet, it works! Our db can hold 1400 rows right now because we set the maximum number of pages to 100, and 14 rows can fit in a page.
+太好了，能用！我们的数据库现在能装 1400 行，因为我们把最大页数设为 100，而一页能放 14 行。
 
-Reading through the code we have so far, I realized we might not handle storing text fields correctly. Easy to test with this example:
+通读目前的代码，我意识到我们可能没有正确处理文本字段的存储。用下面这个例子很容易测出来：
 ```ruby
 it 'allows inserting strings that are the maximum length' do
   long_username = "a"*32
@@ -94,7 +94,7 @@ it 'allows inserting strings that are the maximum length' do
 end
 ```
 
-And the test fails!
+结果测试失败了！
 ```ruby
 Failures:
 
@@ -108,7 +108,7 @@ Failures:
      # ./spec/main_spec.rb:48:in `block (2 levels) in <top (required)>'
 ```
 
-If we try it ourselves, we'll see that there's some weird characters when we try to print out the row. (I'm abbreviating the long strings):
+我们自己试一下就会发现，打印这一行时会出现一些奇怪的字符。（这里把长字符串缩写了）：
 ```command-line
 db > insert 1 aaaaa... aaaaa...
 Executed.
@@ -118,7 +118,7 @@ Executed.
 db >
 ```
 
-What's going on? If you take a look at our definition of a Row, we allocate exactly 32 bytes for username and exactly 255 bytes for email. But [C strings](http://www.cprogramming.com/tutorial/c/lesson9.html) are supposed to end with a null character, which we didn't allocate space for. The solution is to allocate one additional byte:
+这是怎么回事？看一下我们对 Row 的定义，我们给 username 恰好分配了 32 字节，给 email 恰好分配了 255 字节。但 [C 字符串](http://www.cprogramming.com/tutorial/c/lesson9.html) 应该以一个空字符结尾，而我们没有为它分配空间。解决办法是多分配一个字节：
 ```diff
  const uint32_t COLUMN_EMAIL_SIZE = 255;
  typedef struct {
@@ -130,7 +130,7 @@ What's going on? If you take a look at our definition of a Row, we allocate exac
  } Row;
  ```
 
- And indeed that fixes it:
+ 果然这样就修好了：
  ```ruby
  bundle exec rspec
 ...
@@ -139,7 +139,7 @@ Finished in 0.0188 seconds (files took 0.08516 seconds to load)
 3 examples, 0 failures
 ```
 
-We should not allow inserting usernames or emails that are longer than column size. The spec for that looks like this:
+我们不应该允许插入超过列长度的 username 或 email。对应的测试是这样的：
 ```ruby
 it 'prints error message if strings are too long' do
   long_username = "a"*33
@@ -158,7 +158,7 @@ it 'prints error message if strings are too long' do
 end
 ```
 
-In order to do this we need to upgrade our parser. As a reminder, we're currently using [scanf()](https://linux.die.net/man/3/scanf):
+为此我们需要升级解析器。提醒一下，我们现在用的是 [scanf()](https://linux.die.net/man/3/scanf)：
 ```c
 if (strncmp(input_buffer->buffer, "insert", 6) == 0) {
   statement->type = STATEMENT_INSERT;
@@ -172,9 +172,9 @@ if (strncmp(input_buffer->buffer, "insert", 6) == 0) {
 }
 ```
 
-But [scanf has some disadvantages](https://stackoverflow.com/questions/2430303/disadvantages-of-scanf). If the string it's reading is larger than the buffer it's reading into, it will cause a buffer overflow and start writing into unexpected places. We want to check the length of each string before we copy it into a `Row` structure. And to do that, we need to divide the input by spaces.
+但 [scanf 有一些缺点](https://stackoverflow.com/questions/2430303/disadvantages-of-scanf)。如果它读取的字符串大于目标缓冲区，就会造成缓冲区溢出，开始写进意料之外的地方。我们希望在把字符串复制进 `Row` 结构之前先检查它的长度。要做到这一点，就需要按空格拆分输入。
 
-I'm going to use [strtok()](http://www.cplusplus.com/reference/cstring/strtok/) to do that. I think it's easiest to understand if you see it in action:
+我打算用 [strtok()](http://www.cplusplus.com/reference/cstring/strtok/) 来做这件事。我觉得看实际代码最容易理解：
 
 ```diff
 +PrepareResult prepare_insert(InputBuffer* input_buffer, Statement* statement) {
@@ -219,11 +219,11 @@ I'm going to use [strtok()](http://www.cplusplus.com/reference/cstring/strtok/) 
    }
 ```
 
-Calling `strtok` successively on the input buffer breaks it into substrings by inserting a null character whenever it reaches a delimiter (space, in our case). It returns a pointer to the start of the substring.
+对输入缓冲区连续调用 `strtok`，会在遇到分隔符（这里就是空格）时插入一个空字符，从而把缓冲区拆成若干子字符串。它返回指向子字符串开头的指针。
 
-We can call [strlen()](http://www.cplusplus.com/reference/cstring/strlen/) on each text value to see if it's too long.
+我们可以对每个文本值调用 [strlen()](http://www.cplusplus.com/reference/cstring/strlen/) 来检查它是否过长。
 
-We can handle the error like we do any other error code:
+我们像处理其他错误码一样处理这个错误：
 ```diff
  enum PrepareResult_t {
    PREPARE_SUCCESS,
@@ -244,7 +244,7 @@ We can handle the error like we do any other error code:
      continue;
 ```
 
-Which makes our test pass
+这让我们的测试通过了
 ```command-line
 bundle exec rspec
 ....
@@ -253,7 +253,7 @@ Finished in 0.02284 seconds (files took 0.116 seconds to load)
 4 examples, 0 failures
 ```
 
-While we're here, we might as well handle one more error case:
+既然都到这里了，不妨再处理一个错误情况：
 ```ruby
 it 'prints an error message if id is negative' do
   script = [
@@ -298,11 +298,11 @@ end
          continue;
 ```
 
-Alright, that's enough testing for now. Next is a very important feature: persistence! We're going to save our database to a file and read it back out again.
+好了，测试暂时就写这么多。接下来是一个非常重要的特性：持久化！我们要把数据库保存到文件里，然后再读回来。
 
-It's gonna be great.
+这会很棒。
 
-Here's the complete diff for this part:
+下面是本部分的完整 diff：
 ```diff
 @@ -22,6 +22,8 @@
 
@@ -386,7 +386,7 @@ Here's the complete diff for this part:
  	printf("Syntax error. Could not parse statement.\n");
  	continue;
 ```
-And we added tests:
+我们还加了测试：
 ```diff
 +describe 'database' do
 +  def run_script(commands)

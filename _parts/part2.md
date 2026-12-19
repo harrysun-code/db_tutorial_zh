@@ -1,19 +1,19 @@
 ---
-title: Part 2 - World's Simplest SQL Compiler and Virtual Machine
+title: 第 2 部分 - 世界上最简 SQL 编译器与虚拟机
 date: 2017-08-31
 ---
 
-We're making a clone of sqlite. The "front-end" of sqlite is a SQL compiler that parses a string and outputs an internal representation called bytecode.
+我们在做一个 sqlite 的克隆。sqlite 的“前端”是一个 SQL 编译器，它解析字符串并输出一种叫做字节码的内部表示。
 
-This bytecode is passed to the virtual machine, which executes it.
+这些字节码被传给虚拟机，由虚拟机执行。
 
-{% include image.html url="assets/images/arch2.gif" description="SQLite Architecture (https://www.sqlite.org/arch.html)" %}
+{% include image.html url="assets/images/arch2.gif" description="SQLite 架构 (https://www.sqlite.org/arch.html)" %}
 
-Breaking things into two steps like this has a couple advantages:
-- Reduces the complexity of each part (e.g. virtual machine does not worry about syntax errors)
-- Allows compiling common queries once and caching the bytecode for improved performance
+像这样把事情拆成两个步骤有几个好处：
+- 降低每个部分的复杂度（例如虚拟机不需要操心语法错误）
+- 可以把常见查询只编译一次，并缓存字节码以提升性能
 
-With this in mind, let's refactor our `main` function and support two new keywords in the process:
+基于这个思路，我们来重构 `main` 函数，并顺带支持两个新的关键字：
 
 ```diff
  int main(int argc, char* argv[]) {
@@ -52,13 +52,13 @@ With this in mind, let's refactor our `main` function and support two new keywor
  }
 ```
 
-Non-SQL statements like `.exit` are called "meta-commands". They all start with a dot, so we check for them and handle them in a separate function.
+像 `.exit` 这样非 SQL 的语句叫做“元命令”（meta-command）。它们都以一个点开头，所以我们检查这种输入，并用一个单独的函数来处理。
 
-Next, we add a step that converts the line of input into our internal representation of a statement. This is our hacky version of the sqlite front-end.
+接下来，我们增加一个步骤，把输入的这行内容转换成语句的内部表示。这就是我们山寨版 sqlite 前端。
 
-Lastly, we pass the prepared statement to `execute_statement`. This function will eventually become our virtual machine.
+最后，我们把准备好的语句传给 `execute_statement`。这个函数最终会演变成我们的虚拟机。
 
-Notice that two of our new functions return enums indicating success or failure:
+注意，我们两个新函数都会返回枚举值来表示成功或失败：
 
 ```c
 typedef enum {
@@ -69,9 +69,9 @@ typedef enum {
 typedef enum { PREPARE_SUCCESS, PREPARE_UNRECOGNIZED_STATEMENT } PrepareResult;
 ```
 
-"Unrecognized statement"? That seems a bit like an exception. I prefer not to use exceptions (and C doesn't even support them), so I'm using enum result codes wherever practical. The C compiler will complain if my switch statement doesn't handle a member of the enum, so we can feel a little more confident we handle every result of a function. Expect more result codes to be added in the future.
+“无法识别的语句”？这看起来有点像异常。我不太喜欢用异常（而且 C 语言甚至都不支持异常），所以只要可行，我就用枚举结果码。如果我的 switch 语句没有处理枚举中的某个成员，C 编译器就会报错，这样我们就能更有信心确保处理了函数返回的每一种结果。以后预计还会加入更多的结果码。
 
-`do_meta_command` is just a wrapper for existing functionality that leaves room for more commands:
+`do_meta_command` 只是对已有功能的一个包装，为将来加入更多命令留出空间：
 
 ```c
 MetaCommandResult do_meta_command(InputBuffer* input_buffer) {
@@ -83,7 +83,7 @@ MetaCommandResult do_meta_command(InputBuffer* input_buffer) {
 }
 ```
 
-Our "prepared statement" right now just contains an enum with two possible values. It will contain more data as we allow parameters in statements:
+我们目前的“预编译语句”只包含一个有两个可能取值的枚举。等我们允许语句带参数之后，它会包含更多数据：
 
 ```c
 typedef enum { STATEMENT_INSERT, STATEMENT_SELECT } StatementType;
@@ -93,7 +93,7 @@ typedef struct {
 } Statement;
 ```
 
-`prepare_statement` (our "SQL Compiler") does not understand SQL right now. In fact, it only understands two words:
+`prepare_statement`（我们的“SQL 编译器”）现在还不懂 SQL。事实上，它只认识两个单词：
 ```c
 PrepareResult prepare_statement(InputBuffer* input_buffer,
                                 Statement* statement) {
@@ -110,9 +110,9 @@ PrepareResult prepare_statement(InputBuffer* input_buffer,
 }
 ```
 
-Note that we use `strncmp` for "insert" since the "insert" keyword will be followed by data. (e.g. `insert 1 cstack foo@bar.com`)
+注意，对于 "insert" 我们用的是 `strncmp`，因为 "insert" 关键字后面还会跟数据。（例如 `insert 1 cstack foo@bar.com`）
 
-Lastly, `execute_statement` contains a few stubs:
+最后，`execute_statement` 里只有几个空壳实现：
 ```c
 void execute_statement(Statement* statement) {
   switch (statement->type) {
@@ -126,9 +126,9 @@ void execute_statement(Statement* statement) {
 }
 ```
 
-Note that it doesn't return any error codes because there's nothing that could go wrong yet.
+注意它没有返回任何错误码，因为目前还没有任何可能出错的地方。
 
-With these refactors, we now recognize two new keywords!
+经过这些重构，我们现在能识别两个新关键字了！
 ```command-line
 ~ ./db
 db > insert foo bar
@@ -145,7 +145,7 @@ db > .exit
 ~
 ```
 
-The skeleton of our database is taking shape... wouldn't it be nice if it stored data? In the next part, we'll implement `insert` and `select`, creating the world's worst data store. In the mean time, here's the entire diff from this part:
+我们数据库的骨架正在成形……要是它能存储数据就好了。下一部分我们会实现 `insert` 和 `select`，打造出全世界最差的数据存储。与此同时，下面是本部分的完整 diff：
 
 ```diff
 @@ -10,6 +10,23 @@ struct InputBuffer_t {

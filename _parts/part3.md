@@ -1,31 +1,31 @@
 ---
-title: Part 3 - An In-Memory, Append-Only, Single-Table Database
+title: 第 3 部分 - 内存中的、仅追加的、单表数据库
 date: 2017-09-01
 ---
 
-We're going to start small by putting a lot of limitations on our database. For now, it will:
+我们会从小处着手，给数据库加上很多限制。目前，它将：
 
-- support two operations: inserting a row and printing all rows
-- reside only in memory (no persistence to disk)
-- support a single, hard-coded table
+- 只支持两种操作：插入一行和打印所有行
+- 只驻留在内存中（不持久化到磁盘）
+- 只支持一张硬编码的表
 
-Our hard-coded table is going to store users and look like this:
+我们这张硬编码的表用来存储用户，长这样：
 
-| column   | type         |
+| 列       | 类型         |
 |----------|--------------|
 | id       | integer      |
 | username | varchar(32)  |
 | email    | varchar(255) |
 
-This is a simple schema, but it gets us to support multiple data types and multiple sizes of text data types.
+这是一个简单的模式，但它已经让我们需要支持多种数据类型和多种尺寸的文本类型。
 
-`insert` statements are now going to look like this:
+`insert` 语句现在长这样：
 
 ```
 insert 1 cstack foo@bar.com
 ```
 
-That means we need to upgrade our `prepare_statement` function to parse arguments
+这意味着我们需要升级 `prepare_statement` 函数来解析参数
 
 ```diff
    if (strncmp(input_buffer->buffer, "insert", 6) == 0) {
@@ -41,7 +41,7 @@ That means we need to upgrade our `prepare_statement` function to parse argument
    if (strcmp(input_buffer->buffer, "select") == 0) {
 ```
 
-We store those parsed arguments into a new `Row` data structure inside the statement object:
+我们把这些解析出来的参数存进语句对象里一个新的 `Row` 数据结构：
 
 ```diff
 +#define COLUMN_USERNAME_SIZE 32
@@ -58,17 +58,17 @@ We store those parsed arguments into a new `Row` data structure inside the state
  } Statement;
 ```
 
-Now we need to copy that data into some data structure representing the table. SQLite uses a B-tree for fast lookups, inserts and deletes. We'll start with something simpler. Like a B-tree, it will group rows into pages, but instead of arranging those pages as a tree it will arrange them as an array.
+现在我们需要把这些数据复制到某个表示表的数据结构中。SQLite 使用 B 树来实现快速查找、插入和删除。我们先从更简单的东西开始。和 B 树一样，它会把行分组放到页里，但不是把这些页组织成树，而是组织成数组。
 
-Here's my plan:
+我的计划如下：
 
-- Store rows in blocks of memory called pages
-- Each page stores as many rows as it can fit
-- Rows are serialized into a compact representation with each page
-- Pages are only allocated as needed
-- Keep a fixed-size array of pointers to pages
+- 把行存储在叫做“页”的内存块中
+- 每页尽可能多地存放行
+- 行在每页内被序列化成一种紧凑的表示形式
+- 只在需要时才分配页
+- 维护一个固定大小的指针数组来指向各个页
 
-First we'll define the compact representation of a row:
+首先我们定义行的紧凑表示：
 ```diff
 +#define size_of_attribute(Struct, Attribute) sizeof(((Struct*)0)->Attribute)
 +
@@ -81,16 +81,16 @@ First we'll define the compact representation of a row:
 +const uint32_t ROW_SIZE = ID_SIZE + USERNAME_SIZE + EMAIL_SIZE;
 ```
 
-This means the layout of a serialized row will look like this:
+这意味着序列化后的一行其布局如下：
 
-| column   | size (bytes) | offset       |
+| 列       | 大小（字节） | 偏移量       |
 |----------|--------------|--------------|
 | id       | 4            | 0            |
 | username | 32           | 4            |
 | email    | 255          | 36           |
-| total    | 291          |              |
+| 总计     | 291          |              |
 
-We also need code to convert to and from the compact representation.
+我们还需要代码来实现与这种紧凑表示之间的相互转换。
 ```diff
 +void serialize_row(Row* source, void* destination) {
 +  memcpy(destination + ID_OFFSET, &(source->id), ID_SIZE);
@@ -105,7 +105,7 @@ We also need code to convert to and from the compact representation.
 +}
 ```
 
-Next, a `Table` structure that points to pages of rows and keeps track of how many rows there are:
+接下来是一个 `Table` 结构体，它指向存放行的各个页，并记录总共有多少行：
 ```diff
 +const uint32_t PAGE_SIZE = 4096;
 +#define TABLE_MAX_PAGES 100
@@ -118,13 +118,13 @@ Next, a `Table` structure that points to pages of rows and keeps track of how ma
 +} Table;
 ```
 
-I'm making our page size 4 kilobytes because it's the same size as a page used in the virtual memory systems of most computer architectures. This means one page in our database corresponds to one page used by the operating system. The operating system will move pages in and out of memory as whole units instead of breaking them up.
+我把页大小定为 4 KB，因为它和大多数计算机体系结构的虚拟内存系统所使用的页大小一致。这意味着我们数据库里的一页对应操作系统使用的一页。操作系统会把整页作为一个整体移入或移出内存，而不会把它们拆开。
 
-I'm setting an arbitrary limit of 100 pages that we will allocate. When we switch to a tree structure, our database's maximum size will only be limited by the maximum size of a file. (Although we'll still limit how many pages we keep in memory at once)
+我把将要分配的页数任意设定为 100 页这个上限。等我们切换到树结构后，数据库的最大尺寸将只受文件最大尺寸的限制。（不过我们仍然会限制同时留在内存中的页数。）
 
-Rows should not cross page boundaries. Since pages probably won't exist next to each other in memory, this assumption makes it easier to read/write rows.
+行不应该跨越页的边界。由于各个页在内存中可能并不相邻，这个假设让我们读写行更容易。
 
-Speaking of which, here is how we figure out where to read/write in memory for a particular row:
+说到这里，下面是我们如何算出在内存中读取/写入某一行时的位置：
 ```diff
 +void* row_slot(Table* table, uint32_t row_num) {
 +  uint32_t page_num = row_num / ROWS_PER_PAGE;
@@ -139,7 +139,7 @@ Speaking of which, here is how we figure out where to read/write in memory for a
 +}
 ```
 
-Now we can make `execute_statement` read/write from our table structure:
+现在我们可以让 `execute_statement` 从我们的表结构中读写了：
 ```diff
 -void execute_statement(Statement* statement) {
 +ExecuteResult execute_insert(Statement* statement, Table* table) {
@@ -178,8 +178,7 @@ Now we can make `execute_statement` read/write from our table structure:
  }
 ```
 
-Lastly, we need to initialize the table, create the respective
-memory release function and handle a few more error cases:
+最后，我们需要初始化这张表，创建相应的内存释放函数，并处理更多错误情况：
 
 ```diff
 + Table* new_table() {
@@ -231,7 +230,7 @@ memory release function and handle a few more error cases:
  }
  ```
 
- With those changes we can actually save data in our database!
+有了这些改动，我们真的可以把数据存进数据库了！
  ```command-line
 ~ ./db
 db > insert 1 cstack foo@bar.com
@@ -248,11 +247,11 @@ db > .exit
 ~
 ```
 
-Now would be a great time to write some tests, for a couple reasons:
-- We're planning to dramatically change the data structure storing our table, and tests would catch regressions.
-- There are a couple edge cases we haven't tested manually (e.g. filling up the table)
+现在是写一些测试的好时机，原因有两个：
+- 我们打算大幅改动存储表的数据结构，而测试可以帮我们捕获回归问题。
+- 有几个边界情况我们还没有手动测试过（例如把表填满）。
 
-We'll address those issues in the next part. For now, here's the complete diff from this part:
+我们会在下一部分解决这些问题。现在，下面是本部分的完整 diff：
 ```diff
 @@ -2,6 +2,7 @@
  #include <stdio.h>

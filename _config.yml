@@ -1,6 +1,7 @@
 theme: jekyll-theme-minimal
-title: Let's Build a Simple Database
-description: Writing a sqlite clone from scratch in C
+title: 一起来构建一个简单的数据库
+description: 用 C 语言从零开始编写一个 sqlite 克隆
+lang: zh-CN
 google_analytics: UA-105767942-1
 collections:
   parts:

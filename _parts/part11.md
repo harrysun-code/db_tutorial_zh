@@ -1,16 +1,16 @@
 ---
-title: Part 11 - Recursively Searching the B-Tree
+title: 第 11 部分 - 递归搜索 B 树
 date: 2017-10-22
 ---
 
-Last time we ended with an error inserting our 15th row:
+上次我们以插入第 15 行时报错告终：
 
 ```
 db > insert 15 user15 person15@example.com
 Need to implement searching an internal node
 ```
 
-First, replace the code stub with a new function call.
+首先，把这个代码空壳换成一次函数调用。
 
 ```diff
    if (get_node_type(root_node) == NODE_LEAF) {
@@ -23,11 +23,11 @@ First, replace the code stub with a new function call.
  }
 ```
 
-This function will perform binary search to find the child that should contain the given key. Remember that the key to the right of each child pointer is the maximum key contained by that child.
+这个函数会用二分查找来找到应该包含给定键的子节点。记住，每个子节点指针右边的键，就是该子节点所含的最大键。
 
-{% include image.html url="assets/images/btree6.png" description="three-level btree" %}
+{% include image.html url="assets/images/btree6.png" description="三层 B 树" %}
 
-So our binary search compares the key to find and the key to the right of the child pointer:
+所以我们的二分查找是把要找的键和子节点指针右边的键做比较：
 
 ```diff
 +Cursor* internal_node_find(Table* table, uint32_t page_num, uint32_t key) {
@@ -49,7 +49,7 @@ So our binary search compares the key to find and the key to the right of the ch
 +  }
 ```
 
-Also remember that the children of an internal node can be either leaf nodes or more internal nodes. After we find the correct child, call the appropriate search function on it:
+还要记住，内部节点的子节点既可能是叶节点，也可能是更多的内部节点。找到正确的子节点后，对它调用相应的搜索函数：
 
 ```diff
 +  uint32_t child_num = *internal_node_child(node, min_index);
@@ -63,9 +63,9 @@ Also remember that the children of an internal node can be either leaf nodes or 
 +}
 ```
 
-# Tests
+# 测试
 
-Now inserting a key into a multi-node btree no longer results in an error. And we can update our test:
+现在往多节点 B 树里插入键不再报错了。我们可以更新测试：
 
 ```diff
        "    - 12",
@@ -78,7 +78,7 @@ Now inserting a key into a multi-node btree no longer results in an error. And w
    end
 ```
 
-I also think it's time we revisit another test. The one that tries inserting 1400 rows. It still errors, but the error message is new. Right now, our tests don't handle it very well when the program crashes. If that happens, let's just use the output we've gotten so far:
+我还觉得是时候重访另一个测试了：那个尝试插入 1400 行的测试。它仍然报错，但错误信息变了。现在我们的测试在程序崩溃时处理得不太好。如果发生这种情况，我们就用目前拿到的输出：
 
 ```diff
      raw_output = nil
@@ -95,7 +95,7 @@ I also think it's time we revisit another test. The one that tries inserting 140
        pipe.close_write
 ```
 
-And that reveals that our 1400-row test outputs this error:
+这让我们看到 1400 行的测试输出的是这个错误：
 
 ```diff
      end
@@ -109,5 +109,4 @@ And that reveals that our 1400-row test outputs this error:
    end
 ```
 
-Looks like that's next on our to-do list!
-
+看来这就是我们待办清单上的下一项了！

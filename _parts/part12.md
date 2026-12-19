@@ -1,9 +1,9 @@
 ---
-title: Part 12 - Scanning a Multi-Level B-Tree
+title: 第 12 部分 - 扫描多层 B 树
 date: 2017-11-11
 ---
 
-We now support constructing a multi-level btree, but we've broken `select` statements in the process. Here's a test case that inserts 15 rows and then tries to print them.
+我们现在支持构造多层 B 树了，但在这个过程中把 `select` 语句弄坏了。下面这个测试用例插入 15 行，然后尝试把它们打印出来。
 
 ```diff
 +  it 'prints all rows in a multi-level tree' do
@@ -36,7 +36,7 @@ We now support constructing a multi-level btree, but we've broken `select` state
 +  end
 ```
 
-But when we run that test case right now, what actually happens is:
+但现在我们运行这个测试时，实际发生的是：
 
 ```
 db > select
@@ -44,11 +44,11 @@ db > select
 Executed.
 ```
 
-That's weird. It's only printing one row, and that row looks corrupted (notice the id doesn't match the username).
+真奇怪。它只打印了一行，而且那一行看起来是损坏的（注意 id 和 username 对不上）。
 
-The weirdness is because `execute_select()` begins at the start of the table, and our current implementation of `table_start()` returns cell 0 of the root node. But the root of our tree is now an internal node which doesn't contain any rows. The data that was printed must have been left over from when the root node was a leaf. `execute_select()` should really return cell 0 of the leftmost leaf node.
+奇怪的原因在于 `execute_select()` 从表的开头开始，而我们目前对 `table_start()` 的实现返回的是根节点的 cell 0。但现在树的根是一个内部节点，里面不含任何行。打印出来的数据肯定是根节点以前还是叶节点时残留的。`execute_select()` 真正应该返回的是最左侧叶节点的 cell 0。
 
-So get rid of the old implementation:
+所以去掉旧的实现：
 
 ```diff
 -Cursor* table_start(Table* table) {
@@ -65,7 +65,7 @@ So get rid of the old implementation:
 -}
 ```
 
-And add a new implementation that searches for key 0 (the minimum possible key). Even if key 0 does not exist in the table, this method will return the position of the lowest id (the start of the left-most leaf node).
+换成一个新的实现，搜索键 0（可能的最小键）。即使表中不存在键 0，这个方法也会返回最小 id 的位置（也就是最左侧叶节点的开头）。
 
 ```diff
 +Cursor* table_start(Table* table) {
@@ -79,7 +79,7 @@ And add a new implementation that searches for key 0 (the minimum possible key).
 +}
 ```
 
-With those changes, it still only prints out one node's worth of rows:
+做了这些改动后，它仍然只打印出一个节点那么多的行：
 
 ```
 db > select
@@ -94,13 +94,13 @@ Executed.
 db >
 ```
 
-With 15 entries, our btree consists of one internal node and two leaf nodes, which looks something like this:
+有 15 条记录时，我们的 B 树由一个内部节点和两个叶节点组成，大致长这样：
 
-{% include image.html url="assets/images/btree3.png" description="structure of our btree" %}
+{% include image.html url="assets/images/btree3.png" description="我们 B 树的结构" %}
 
-To scan the entire table, we need to jump to the second leaf node after we reach the end of the first. To do that, we're going to save a new field in the leaf node header called "next_leaf", which will hold the page number of the leaf's sibling node on the right. The rightmost leaf node will have a `next_leaf` value of 0 to denote no sibling (page 0 is reserved for the root node of the table anyway).
+要扫描整张表，我们需要在到达第一个叶节点末尾时跳到第二个叶节点。为此，我们要在叶节点头部里保存一个新字段，叫做 "next_leaf"，它存放该叶节点右侧兄弟节点的页号。最右边的叶节点的 `next_leaf` 值为 0，表示没有兄弟节点（反正第 0 页是留给表的根节点的）。
 
-Update the leaf node header format to include the new field:
+更新叶节点头部格式，加入这个新字段：
 
 ```diff
  const uint32_t LEAF_NODE_NUM_CELLS_SIZE = sizeof(uint32_t);
@@ -116,14 +116,14 @@ Update the leaf node header format to include the new field:
  
  ```
 
-Add a method to access the new field:
+加一个访问新字段的方法：
 ```diff
 +uint32_t* leaf_node_next_leaf(void* node) {
 +  return node + LEAF_NODE_NEXT_LEAF_OFFSET;
 +}
 ```
 
-Set `next_leaf` to 0 by default when initializing a new leaf node:
+初始化新叶节点时，把 `next_leaf` 默认设为 0：
 
 ```diff
 @@ -322,6 +330,7 @@ void initialize_leaf_node(void* node) {
@@ -134,7 +134,7 @@ Set `next_leaf` to 0 by default when initializing a new leaf node:
  }
 ```
 
-Whenever we split a leaf node, update the sibling pointers. The old leaf's sibling becomes the new leaf, and the new leaf's sibling becomes whatever used to be the old leaf's sibling.
+每次拆分叶节点时，更新兄弟指针。旧叶节点的兄弟变成新叶节点，而新叶节点的兄弟变成旧叶节点原来的兄弟。
 
 ```diff
 @@ -659,6 +671,8 @@ void leaf_node_split_and_insert(Cursor* cursor, uint32_t key, Row* value) {
@@ -145,7 +145,7 @@ Whenever we split a leaf node, update the sibling pointers. The old leaf's sibli
 +  *leaf_node_next_leaf(old_node) = new_page_num;
 ```
 
-Adding a new field changes a few constants:
+新增一个字段会改变几个常量：
 ```diff
    it 'prints constants' do
      script = [
@@ -164,7 +164,7 @@ Adding a new field changes a few constants:
      ])
 ```
 
-Now whenever we want to advance the cursor past the end of a leaf node, we can check if the leaf node has a sibling. If it does, jump to it. Otherwise, we're at the end of the table.
+现在，每当我们要把游标推进到叶节点末尾之后时，就可以检查这个叶节点是否有兄弟节点。如果有，就跳过去。否则，我们就到了表的末尾。
 
 ```diff
 @@ -428,7 +432,15 @@ void cursor_advance(Cursor* cursor) {
@@ -185,7 +185,7 @@ Now whenever we want to advance the cursor past the end of a leaf node, we can c
  }
 ```
 
-After those changes, we actually print 15 rows...
+这些改动之后，我们真的打印出了 15 行……
 ```
 db > select
 (1, user1, person1@example.com)
@@ -207,12 +207,12 @@ Executed.
 db >
 ```
 
-...but one of them looks corrupted
+……但其中一行看起来损坏了
 ```
 (1919251317, 14, on14@example.com)
 ```
 
-After some debugging, I found out it's because of a bug in how we split leaf nodes:
+调试了一阵后，我发现这是因为我们拆分叶节点的方式里有个 bug：
 
 ```diff
 @@ -676,7 +690,9 @@ void leaf_node_split_and_insert(Cursor* cursor, uint32_t key, Row* value) {
@@ -228,13 +228,13 @@ After some debugging, I found out it's because of a bug in how we split leaf nod
      } else {
 ```
 
-Remember that each cell in a leaf node consists of first a key then a value:
+记住，叶节点里的每个 cell 是先键后值：
 
-{% include image.html url="assets/images/leaf-node-format.png" description="Original leaf node format" %}
+{% include image.html url="assets/images/leaf-node-format.png" description="原始的叶节点格式" %}
 
-We were writing the new row (value) into the start of the cell, where the key should go. That means part of the username was going into the section for id (hence the crazy large id).
+我们之前把新行（值）写进了 cell 的开头，也就是本该放键的位置。这意味着 username 的一部分跑到了 id 的区域（于是出现了那个大得离谱的 id）。
 
-After fixing that bug, we finally print out the entire table as expected:
+修好这个 bug 后，我们终于按预期打印出了整张表：
 
 ```
 db > select
@@ -257,6 +257,6 @@ Executed.
 db >
 ```
 
-Whew! One bug after another, but we're making progress.
+呼！一个 bug 接一个 bug，但我们确实在前进。
 
-Until next time.
+下次见。

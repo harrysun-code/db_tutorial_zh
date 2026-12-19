@@ -1,5 +1,5 @@
 <!doctype html>
-<html lang="{{ site.lang | default: "en-US" }}">
+<html lang="{{ site.lang | default: "zh-CN" }}">
   <head>
     <meta charset="utf-8">
     <meta http-equiv="X-UA-Compatible" content="chrome=1">
@@ -18,26 +18,26 @@
         <h1>{{ site.title | default: site.github.repository_name }}</h1>
         <p>{{ site.description | default: site.github.project_tagline }}</p>
 
-        <p class="view"><a href="{{ site.baseurl }}/">Overview</a></p>
+        <p class="view"><a href="{{ site.baseurl }}/">总览</a></p>
 
         {% if site.github.is_project_page %}
-          <p class="view"><a href="{{ site.github.repository_url }}">View on GitHub (pull requests welcome)</a></p>
+          <p class="view"><a href="{{ site.github.repository_url }}">在 GitHub 上查看（欢迎提交 Pull Request）</a></p>
         {% endif %}
 
         {% if site.github.is_user_page %}
-          <p class="view"><a href="{{ site.github.owner_url }}">View My GitHub Profile</a></p>
+          <p class="view"><a href="{{ site.github.owner_url }}">查看我的 GitHub 主页</a></p>
         {% endif %}
 
         {% if site.show_downloads %}
           <ul>
-            <li><a href="{{ site.github.zip_url }}">Download <strong>ZIP File</strong></a></li>
-            <li><a href="{{ site.github.tar_url }}">Download <strong>TAR Ball</strong></a></li>
-            <li><a href="{{ site.github.repository_url }}">View On <strong>GitHub</strong></a></li>
+            <li><a href="{{ site.github.zip_url }}">下载 <strong>ZIP 文件</strong></a></li>
+            <li><a href="{{ site.github.tar_url }}">下载 <strong>TAR 压缩包</strong></a></li>
+            <li><a href="{{ site.github.repository_url }}">在 <strong>GitHub</strong> 上查看</a></li>
           </ul>
         {% endif %}
 
         <div style="color:#721c24;background-color:#f8d7da;border-color:#f5c6cb;padding:.75rem 1.25rem;border-radius:.25rem;margin-bottom:1rem">
-          <p><b>This project is no longer under active development.</b> You can read more <a href="{{site.baseurl}}/parts/part15.html">here</a>. But if you'd like to keep learning how to make your own SQLite clone from scratch, or one of many other projects like Docker, Redis, Git or BitTorrent, try <a href="https://app.codecrafters.io/join?via=cstack"><b>CodeCrafters</b></a>.</p>
+          <p><b>本项目已不再积极维护。</b>更多详情请阅读<a href="{{site.baseurl}}/parts/part15.html">这里</a>。如果你想继续学习如何从零开始编写自己的 SQLite 克隆，或者其他众多项目（如 Docker、Redis、Git 或 BitTorrent），可以试试 <a href="https://app.codecrafters.io/join?via=cstack"><b>CodeCrafters</b></a>。</p>
         </div>
         <div>
           <a href="https://app.codecrafters.io/join?via=cstack"><img src="{{site.url}}{{site.baseurl}}/assets/images/code-crafters.jpeg" alt="{{ include.description }}"/></a>
@@ -81,10 +81,10 @@
       </section>
       <footer>
         {% if site.github.is_project_page %}
-        <p><a href="{{site.baseurl}}/feed.xml">rss</a> | <a href="https://ifttt.com/applets/60708433d-rss-feed-to-email">subscribe by email</a></p>
-        <p>This project is maintained by <a href="{{ site.github.owner_url }}">{{ site.github.owner_name }}</a></p>
+        <p><a href="{{site.baseurl}}/feed.xml">rss</a> | <a href="https://ifttt.com/applets/60708433d-rss-feed-to-email">通过邮件订阅</a></p>
+        <p>本项目由 <a href="{{ site.github.owner_url }}">{{ site.github.owner_name }}</a> 维护</p>
         {% endif %}
-        <p><small>Hosted on GitHub Pages &mdash; Theme by <a href="https://github.com/orderedlist">orderedlist</a></small></p>
+        <p><small>托管于 GitHub Pages —— 主题来自 <a href="https://github.com/orderedlist">orderedlist</a></small></p>
       </footer>
     </div>
     <script src="{{ '/assets/js/scale.fix.js' | relative_url }}"></script>

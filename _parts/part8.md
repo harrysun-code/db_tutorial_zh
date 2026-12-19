@@ -1,37 +1,37 @@
 ---
-title: Part 8 - B-Tree Leaf Node Format
+title: 第 8 部分 - B 树叶节点格式
 date: 2017-09-25
 ---
 
-We're changing the format of our table from an unsorted array of rows to a B-Tree. This is a pretty big change that is going to take multiple articles to implement. By the end of this article, we'll define the layout of a leaf node and support inserting key/value pairs into a single-node tree. But first, let's recap the reasons for switching to a tree structure.
+我们要把表的格式从无序的行数组改成 B 树。这是一个相当大的改动，需要好几篇文章才能实现。读完之后，我们会定义叶节点的布局，并支持把键/值对插入一棵只有一个节点的树中。不过首先，我们来回顾一下切换到树结构的原因。
 
-## Alternative Table Formats
+## 其他表格式
 
-With the current format, each page stores only rows (no metadata) so it is pretty space efficient. Insertion is also fast because we just append to the end. However, finding a particular row can only be done by scanning the entire table. And if we want to delete a row, we have to fill in the hole by moving every row that comes after it.
+用目前的格式，每页只存储行（没有元数据），所以空间效率相当高。插入也很快，因为我们只需追加到末尾。然而，要找到某一特定的行只能扫描整张表。而如果想删除一行，就必须把后面每一行都往前移来填补空洞。
 
-If we stored the table as an array, but kept rows sorted by id, we could use binary search to find a particular id. However, insertion would be slow because we would have to move a lot of rows to make space.
+如果我们把表存成数组，但让行按 id 排序，就可以用二分查找来找特定的 id。不过插入会很慢，因为我们得挪动大量行来腾出空间。
 
-Instead, we're going with a tree structure. Each node in the tree can contain a variable number of rows, so we have to store some information in each node to keep track of how many rows it contains. Plus there is the storage overhead of all the internal nodes which don't store any rows. In exchange for a larger database file, we get fast insertion, deletion and lookup.
+取而代之，我们选择树结构。树中的每个节点可以包含数量可变的行，因此必须在每个节点里存一些信息来记录它包含多少行。此外还有所有内部节点的存储开销，它们不存放任何行。作为数据库文件变大的交换，我们得到快速的插入、删除和查找。
 
-|               | Unsorted Array of rows | Sorted Array of rows | Tree of nodes |
+|               | 无序的行数组 | 有序的行数组 | 节点组成的树 |
 |---------------|------------------------|----------------------|---------------|
-| Pages contain | only data              | only data            | metadata, primary keys, and data              |
-| Rows per page | more                   | more                 | fewer         |
-| Insertion     | O(1)                   | O(n)                 | O(log(n))     |
-| Deletion      | O(n)                   | O(n)                 | O(log(n))     |
-| Lookup by id  | O(n)                   | O(log(n))            | O(log(n))     |
+| 页中包含      | 只有数据               | 只有数据             | 元数据、主键和数据           |
+| 每页的行数    | 更多                   | 更多                 | 更少          |
+| 插入          | O(1)                   | O(n)                 | O(log(n))     |
+| 删除          | O(n)                   | O(n)                 | O(log(n))     |
+| 按 id 查找    | O(n)                   | O(log(n))            | O(log(n))     |
 
-## Node Header Format
+## 节点头格式
 
-Leaf nodes and internal nodes have different layouts. Let's make an enum to keep track of node type:
+叶节点和内部节点的布局不同。我们用一个枚举来记录节点类型：
 
 ```diff
 +typedef enum { NODE_INTERNAL, NODE_LEAF } NodeType;
 ```
 
-Each node will correspond to one page. Internal nodes will point to their children by storing the page number that stores the child. The btree asks the pager for a particular page number and gets back a pointer into the page cache. Pages are stored in the database file one after the other in order of page number.
+每个节点恰好对应一页。内部节点通过存储子节点所在的页号来指向它们。B 树向页管理器索要某个页号，拿回一个指向页缓存中该页的指针。各个页在数据库文件中按页号顺序一个接一个地存放。
 
-Nodes need to store some metadata in a header at the beginning of the page. Every node will store what type of node it is, whether or not it is the root node, and a pointer to its parent (to allow finding a node's siblings). I define constants for the size and offset of every header field:
+节点需要在页开头的头部里存储一些元数据。每个节点都要存储自己的节点类型、是否是根节点，以及一个指向父节点的指针（便于找到节点的兄弟节点）。我为头部每个字段的大小和偏移量定义了常量：
 
 ```diff
 +/*
@@ -47,9 +47,9 @@ Nodes need to store some metadata in a header at the beginning of the page. Ever
 +    NODE_TYPE_SIZE + IS_ROOT_SIZE + PARENT_POINTER_SIZE;
 ```
 
-## Leaf Node Format
+## 叶节点格式
 
-In addition to these common header fields, leaf nodes need to store how many "cells" they contain. A cell is a key/value pair.
+除了这些公共头部字段，叶节点还需要存储它包含多少个“单元格”（cell）。一个 cell 就是一对键/值。
 
 ```diff
 +/*
@@ -61,7 +61,7 @@ In addition to these common header fields, leaf nodes need to store how many "ce
 +    COMMON_NODE_HEADER_SIZE + LEAF_NODE_NUM_CELLS_SIZE;
 ```
 
-The body of a leaf node is an array of cells. Each cell is a key followed by a value (a serialized row).
+叶节点的主体是一个 cell 数组。每个 cell 是一个键后面跟着一个值（序列化后的一行）。
 
 ```diff
 +/*
@@ -78,17 +78,17 @@ The body of a leaf node is an array of cells. Each cell is a key followed by a v
 +    LEAF_NODE_SPACE_FOR_CELLS / LEAF_NODE_CELL_SIZE;
 ```
 
-Based on these constants, here's what the layout of a leaf node looks like currently:
+基于这些常量，目前叶节点的布局如下：
 
-{% include image.html url="assets/images/leaf-node-format.png" description="Our leaf node format" %}
+{% include image.html url="assets/images/leaf-node-format.png" description="我们的叶节点格式" %}
 
-It's a little space inefficient to use an entire byte per boolean value in the header, but this makes it easier to write code to access those values.
+在头部里为每个布尔值用掉整整一个字节，空间上有点浪费，但这让访问这些值的代码更容易写。
 
-Also notice that there's some wasted space at the end. We store as many cells as we can after the header, but the leftover space can't hold an entire cell. We leave it empty to avoid splitting cells between nodes.
+还要注意到末尾有一些浪费的空间。我们在头部之后尽可能多地存放 cell，但剩下的空间放不下一个完整的 cell。我们把它留空，以避免把一个 cell 拆到两个节点里。
 
-## Accessing Leaf Node Fields
+## 访问叶节点字段
 
-The code to access keys, values and metadata all involve pointer arithmetic using the constants we just defined.
+访问键、值和元数据的代码都涉及用我们刚定义的常量做指针运算。
 
 ```diff
 +uint32_t* leaf_node_num_cells(void* node) {
@@ -111,11 +111,11 @@ The code to access keys, values and metadata all involve pointer arithmetic usin
 +
 ```
 
-These methods return a pointer to the value in question, so they can be used both as a getter and a setter.
+这些方法返回指向相关值的指针，所以既可以用作 getter，也可以用作 setter。
 
-## Changes to Pager and Table Objects
+## 对 Pager 和 Table 对象的改动
 
-Every node is going to take up exactly one page, even if it's not full. That means our pager no longer needs to support reading/writing partial pages.
+每个节点都会恰好占用一页，即使它没被填满。这意味着我们的页管理器不再需要支持读写不完整的页。
 ```diff
 -void pager_flush(Pager* pager, uint32_t page_num, uint32_t size) {
 +void pager_flush(Pager* pager, uint32_t page_num) {
@@ -166,7 +166,7 @@ Every node is going to take up exactly one page, even if it's not full. That mea
      printf("Error closing db file.\n");
 ```
 
-Now it makes more sense to store the number of pages in our database rather than the number of rows. The number of pages should be associated with the pager object, not the table, since it's the number of pages used by the database, not a particular table. A btree is identified by its root node page number, so the table object needs to keep track of that.
+现在，记录数据库中的页数比记录行数更合理。页数应该与 pager 对象关联，而不是与表关联，因为它是数据库使用的页数，而非某张特定表的。一棵 B 树通过其根节点页号来标识，所以 table 对象需要记录这个页号。
 
 ```diff
  const uint32_t PAGE_SIZE = 4096;
@@ -218,9 +218,9 @@ Now it makes more sense to store the number of pages in our database rather than
      pager->pages[i] = NULL;
 ```
 
-## Changes to the Cursor Object
+## 对 Cursor 对象的改动
 
-A cursor represents a position in the table. When our table was a simple array of rows, we could access a row given just the row number. Now that it's a tree, we identify a position by the page number of the node, and the cell number within that node.
+游标表示表中的某个位置。当我们的表还是简单的行数组时，只要给出行号就能访问一行。现在它是一棵树，我们用一个节点的页号加上该节点内的 cell 编号来标识一个位置。
 
 ```diff
  typedef struct {
@@ -292,17 +292,17 @@ A cursor represents a position in the table. When our table was a simple array o
  }
 ```
 
-## Insertion Into a Leaf Node
+## 向叶节点插入
 
-In this article we're only going to implement enough to get a single-node tree. Recall from last article that a tree starts out as an empty leaf node:
+本文我们只实现到能处理单节点树的程度。回顾一下上一部分：树最初是一个空的叶节点：
 
-{% include image.html url="assets/images/btree1.png" description="empty btree" %}
+{% include image.html url="assets/images/btree1.png" description="空 B 树" %}
 
-Key/value pairs can be added until the leaf node is full:
+可以不断添加键/值对，直到叶节点被填满：
 
-{% include image.html url="assets/images/btree2.png" description="one-node btree" %}
+{% include image.html url="assets/images/btree2.png" description="单节点 B 树" %}
 
-When we open the database for the first time, the database file will be empty, so we initialize page 0 to be an empty leaf node (the root node):
+我们第一次打开数据库时，数据库文件是空的，所以把第 0 页初始化为一个空的叶节点（根节点）：
 
 ```diff
  Table* db_open(const char* filename) {
@@ -324,7 +324,7 @@ When we open the database for the first time, the database file will be empty, s
  }
 ```
 
-Next we'll make a function for inserting a key/value pair into a leaf node. It will take a cursor as input to represent the position where the pair should be inserted.
+接下来我们写一个函数，把一个键/值对插入叶节点。它接收一个游标作为输入，表示这对数据应该插入的位置。
 
 ```diff
 +void leaf_node_insert(Cursor* cursor, uint32_t key, Row* value) {
@@ -352,9 +352,9 @@ Next we'll make a function for inserting a key/value pair into a leaf node. It w
 +
 ```
 
-We haven't implemented splitting yet, so we error if the node is full. Next we shift cells one space to the right to make room for the new cell. Then we write the new key/value into the empty space.
+我们还没实现节点拆分，所以节点满的时候就报错。接着我们把 cell 都向右挪一格，给新 cell 腾出空间。然后把新的键/值写进空出来的位置。
 
-Since we assume the tree only has one node, our `execute_insert()` function simply needs to call this helper method:
+因为我们假设树只有一个节点，`execute_insert()` 函数只需调用这个辅助方法：
 
 ```diff
  ExecuteResult execute_insert(Statement* statement, Table* table) {
@@ -374,13 +374,13 @@ Since we assume the tree only has one node, our `execute_insert()` function simp
    free(cursor);
 ```
 
-With those changes, our database should work as before! Except now it returns a "Table Full" error much sooner, since we can't split the root node yet.
+有了这些改动，我们的数据库应该能像以前一样工作！只不过现在它会更早返回 "Table Full" 错误，因为我们还不能拆分根节点。
 
-How many rows can the leaf node hold?
+叶节点能放多少行？
 
-## Command to Print Constants
+## 打印常量的命令
 
-I'm adding a new meta command to print out a few constants of interest.
+我加了一条新的元命令来打印几个我们关心的常量。
 
 ```diff
 +void print_constants() {
@@ -405,7 +405,7 @@ I'm adding a new meta command to print out a few constants of interest.
    }
 ```
 
-I'm also adding a test so we get alerted when those constants change:
+我还加了一个测试，这样这些常量发生变化时我们就能得到提醒：
 ```diff
 +  it 'prints constants' do
 +    script = [
@@ -427,11 +427,11 @@ I'm also adding a test so we get alerted when those constants change:
 +  end
 ```
 
-So our table can hold 13 rows right now!
+所以我们的表现在能放 13 行！
 
-## Tree Visualization
+## 树的可视化
 
-To help with debugging and visualization, I'm also adding a meta command to print out a representation of the btree.
+为了便于调试和可视化，我还加了一条元命令来打印 B 树的一种表示。
 
 ```diff
 +void print_leaf_node(void* node) {
@@ -463,7 +463,7 @@ To help with debugging and visualization, I'm also adding a meta command to prin
    }
 ```
 
-And a test
+还有测试：
 
 ```diff
 +  it 'allows printing out the structure of a one-node btree' do
@@ -488,15 +488,15 @@ And a test
 +  end
 ```
 
-Uh oh, we're still not storing rows in sorted order. You'll notice that `execute_insert()` inserts into the leaf node at the position returned by `table_end()`. So rows are stored in the order they were inserted, just like before.
+糟糕，我们还是没有按排序存储行。你会注意到 `execute_insert()` 是往 `table_end()` 返回的位置插入叶节点的。所以行仍然按插入顺序存放，和以前一样。
 
-## Next Time
+## 下次
 
-This all might seem like a step backwards. Our database now stores fewer rows than it did before, and we're still storing rows in unsorted order. But like I said at the beginning, this is a big change and it's important to break it up into manageable steps.
+这一切看起来可能像是倒退了一步。我们的数据库现在能存的行比以前少了，而且行还是无序存放。但正如开头所说，这是一个大改动，把它拆成易于处理的小步骤很重要。
 
-Next time, we'll implement finding a record by primary key, and start storing rows in sorted order.
+下次我们会实现按主键查找记录，并开始按排序存储行。
 
-## Complete Diff
+## 完整 Diff
 
 ```diff
 @@ -62,29 +62,101 @@ const uint32_t ROW_SIZE = ID_SIZE + USERNAME_SIZE + EMAIL_SIZE;
@@ -815,7 +815,7 @@ Next time, we'll implement finding a record by primary key, and start storing ro
    free(cursor);
 ```
 
-And the specs:
+测试如下：
 ```diff
 +  it 'allows printing out the structure of a one-node btree' do
 +    script = [3, 1, 2].map do |i|

@@ -1,88 +1,88 @@
 ---
-title: Part 7 - Introduction to the B-Tree
+title: 第 7 部分 - B 树入门
 date: 2017-09-23
 ---
 
-The B-Tree is the data structure SQLite uses to represent both tables and indexes, so it's a pretty central idea. This article will just introduce the data structure, so it won't have any code.
+B 树是 SQLite 用来表示表和索引的数据结构，所以它是一个相当核心的概念。本文只介绍这种数据结构，不会包含任何代码。
 
-Why is a tree a good data structure for a database?
+为什么树是一种适合数据库的数据结构？
 
-- Searching for a particular value is fast (logarithmic time)
-- Inserting / deleting a value you've already found is fast (constant-ish time to rebalance)
-- Traversing a range of values is fast (unlike a hash map)
+- 查找某个特定值很快（对数时间）
+- 插入/删除一个已经找到的值很快（重新平衡的时间近似常数）
+- 遍历一段范围内的值很快（不像哈希表那样）
 
-A B-Tree is different from a binary tree (the "B" probably stands for the inventor's name, but could also stand for "balanced"). Here's an example B-Tree:
+B 树和二叉树不一样（"B" 大概代表发明者的名字，但也可能代表 "balanced"，即“平衡”）。下面是一棵 B 树的例子：
 
-{% include image.html url="assets/images/B-tree.png" description="example B-Tree (https://en.wikipedia.org/wiki/File:B-tree.svg)" %}
+{% include image.html url="assets/images/B-tree.png" description="B 树示例 (https://en.wikipedia.org/wiki/File:B-tree.svg)" %}
 
-Unlike a binary tree, each node in a B-Tree can have more than 2 children. Each node can have up to m children, where m is called the tree's "order". To keep the tree mostly balanced, we also say nodes have to have at least m/2 children (rounded up).
+和二叉树不同，B 树中的每个节点可以有超过 2 个子节点。每个节点最多可以有 m 个子节点，其中 m 称为树的“阶”（order）。为了让树大致保持平衡，我们还要求节点至少有 m/2 个子节点（向上取整）。
 
-Exceptions:
-- Leaf nodes have 0 children
-- The root node can have fewer than m children but must have at least 2
-- If the root node is a leaf node (the only node), it still has 0 children
+例外情况：
+- 叶子节点有 0 个子节点
+- 根节点可以有少于 m 个子节点，但必须至少有 2 个
+- 如果根节点是叶子节点（唯一的节点），它仍然有 0 个子节点
 
-The picture from above is a B-Tree, which SQLite uses to store indexes. To store tables, SQLites uses a variation called a B+ tree.
+上面那张图是一棵 B 树，SQLite 用它来存储索引。为了存储表，SQLite 使用了一种变体，叫做 B+ 树。
 
-|                               | B-tree         | B+ tree             |
+|                               | B 树           | B+ 树               |
 |-------------------------------|----------------|---------------------|
-| Pronounced                    | "Bee Tree"     | "Bee Plus Tree"     |
-| Used to store                 | Indexes        | Tables              |
-| Internal nodes store keys     | Yes            | Yes                 |
-| Internal nodes store values   | Yes            | No                  |
-| Number of children per node   | Less           | More                |
-| Internal nodes vs. leaf nodes | Same structure | Different structure |
+| 读音                          | "Bee Tree"     | "Bee Plus Tree"     |
+| 用于存储                      | 索引           | 表                  |
+| 内部节点存储键                | 是             | 是                  |
+| 内部节点存储值                | 是             | 否                  |
+| 每个节点的子节点数            | 较少           | 较多                |
+| 内部节点与叶子节点            | 结构相同       | 结构不同            |
 
-Until we get to implementing indexes, I'm going to talk solely about B+ trees, but I'll just refer to it as a B-tree or a btree.
+在我们开始实现索引之前，我只讨论 B+ 树，但我会直接把它叫做 B 树或 btree。
 
-Nodes with children are called "internal" nodes. Internal nodes and leaf nodes are structured differently:
+拥有子节点的节点称为“内部”节点。内部节点和叶子节点的结构不同：
 
-| For an order-m tree... | Internal Node                 | Leaf Node           |
+| 对于 m 阶树……     | 内部节点                     | 叶子节点           |
 |------------------------|-------------------------------|---------------------|
-| Stores                 | keys and pointers to children | keys and values     |
-| Number of keys         | up to m-1                     | as many as will fit |
-| Number of pointers     | number of keys + 1            | none                |
-| Number of values       | none                          | number of keys      |
-| Key purpose            | used for routing              | paired with value   |
-| Stores values?         | No                            | Yes                 |
+| 存储                   | 键和指向子节点的指针          | 键和值              |
+| 键的数量               | 最多 m-1                      | 能放多少放多少      |
+| 指针的数量             | 键的数量 + 1                  | 无                  |
+| 值的数量               | 无                            | 与键的数量相同      |
+| 键的用途               | 用于路由                      | 与值配对            |
+| 存储值？               | 否                            | 是                  |
 
-Let's work through an example to see how a B-tree grows as you insert elements into it. To keep things simple, the tree will be order 3. That means:
+我们来看一个例子，看看往 B 树里插入元素时它是怎么生长的。为了简单起见，这棵树的阶是 3。这意味着：
 
-- up to 3 children per internal node
-- up to 2 keys per internal node
-- at least 2 children per internal node
-- at least 1 key per internal node
+- 每个内部节点最多 3 个子节点
+- 每个内部节点最多 2 个键
+- 每个内部节点至少 2 个子节点
+- 每个内部节点至少 1 个键
 
-An empty B-tree has a single node: the root node. The root node starts as a leaf node with zero key/value pairs:
+一棵空的 B 树只有一个节点：根节点。根节点最初是一个叶子节点，没有任何键/值对：
 
-{% include image.html url="assets/images/btree1.png" description="empty btree" %}
+{% include image.html url="assets/images/btree1.png" description="空 B 树" %}
 
-If we insert a couple key/value pairs, they are stored in the leaf node in sorted order.
+如果我们插入几对键/值，它们会按排序顺序存放在叶子节点里。
 
-{% include image.html url="assets/images/btree2.png" description="one-node btree" %}
+{% include image.html url="assets/images/btree2.png" description="单节点 B 树" %}
 
-Let's say that the capacity of a leaf node is two key/value pairs. When we insert another, we have to split the leaf node and put half the pairs in each node. Both nodes become children of a new internal node which will now be the root node.
+假设叶子节点的容量是两对键/值。当我们再插入一对时，就必须拆分这个叶子节点，把其中一半的键值对放进每个节点。这两个节点都成为一个新的内部节点的子节点，而这个内部节点现在成了根节点。
 
-{% include image.html url="assets/images/btree3.png" description="two-level btree" %}
+{% include image.html url="assets/images/btree3.png" description="两层 B 树" %}
 
-The internal node has 1 key and 2 pointers to child nodes. If we want to look up a key that is less than or equal to 5, we look in the left child. If we want to look up a key greater than 5, we look in the right child.
+这个内部节点有 1 个键和 2 个指向子节点的指针。如果我们要查找一个小于或等于 5 的键，就去左子节点找。如果要查找一个大于 5 的键，就去右子节点找。
 
-Now let's insert the key "2". First we look up which leaf node it would be in if it was present, and we arrive at the left leaf node. The node is full, so we split the leaf node and create a new entry in the parent node.
+现在我们插入键 "2"。首先我们查一下如果它存在的话会落在哪个叶子节点，于是来到左边的叶子节点。这个节点满了，所以我们拆分它，并在父节点中创建一个新条目。
 
-{% include image.html url="assets/images/btree4.png" description="four-node btree" %}
+{% include image.html url="assets/images/btree4.png" description="四节点 B 树" %}
 
-Let's keep adding keys. 18 and 21. We get to the point where we have to split again, but there's no room in the parent node for another key/pointer pair.
+我们继续添加键。18 和 21。这时又需要拆分，但父节点里已经没有空间再放一组键/指针了。
 
-{% include image.html url="assets/images/btree5.png" description="no room in internal node" %}
+{% include image.html url="assets/images/btree5.png" description="内部节点中没有空间" %}
 
-The solution is to split the root node into two internal nodes, then create new root node to be their parent.
+解决办法是把根节点拆成两个内部节点，然后创建一个新的根节点作为它们的父节点。
 
-{% include image.html url="assets/images/btree6.png" description="three-level btree" %}
+{% include image.html url="assets/images/btree6.png" description="三层 B 树" %}
 
-The depth of the tree only increases when we split the root node. Every leaf node has the same depth and close to the same number of key/value pairs, so the tree remains balanced and quick to search.
+树的深度只会在拆分根节点时增加。每个叶子节点的深度相同，键/值对的数量也相近，所以树保持平衡，查找也很快。
 
-I'm going to hold off on discussion of deleting keys from the tree until after we've implemented insertion.
+关于从树中删除键的讨论，我会等实现完插入之后再展开。
 
-When we implement this data structure, each node will correspond to one page. The root node will exist in page 0. Child pointers will simply be the page number that contains the child node.
+当我们实现这个数据结构时，每个节点对应一页。根节点位于第 0 页。子节点的指针就是存放该子节点的页号。
 
-Next time, we start implementing the btree!
+下次，我们开始实现 B 树！

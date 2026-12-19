@@ -1,19 +1,19 @@
 ---
-title: Part 10 - Splitting a Leaf Node
+title: 第 10 部分 - 拆分叶节点
 date: 2017-10-09
 ---
 
-Our B-Tree doesn't feel like much of a tree with only one node. To fix that, we need some code to split a leaf node in twain. And after that, we need to create an internal node to serve as a parent for the two leaf nodes.
+我们的 B 树只有一个节点，不太像一棵树。要改变这一点，我们需要写一些代码把叶节点一分为二。之后还得创建一个内部节点来充当这两个叶节点的父节点。
 
-Basically our goal for this article is to go from this:
+基本上，本文的目标是从这样：
 
-{% include image.html url="assets/images/btree2.png" description="one-node btree" %}
+{% include image.html url="assets/images/btree2.png" description="单节点 B 树" %}
 
-to this:
+变成这样：
 
-{% include image.html url="assets/images/btree3.png" description="two-level btree" %}
+{% include image.html url="assets/images/btree3.png" description="两层 B 树" %}
 
-First things first, let's remove the error handling for a full leaf node:
+首先，去掉对叶节点已满的错误处理：
 
 ```diff
  void leaf_node_insert(Cursor* cursor, uint32_t key, Row* value) {
@@ -41,14 +41,13 @@ ExecuteResult execute_insert(Statement* statement, Table* table) {
    uint32_t key_to_insert = row_to_insert->id;
 ```
 
-## Splitting Algorithm
+## 拆分算法
 
-Easy part's over. Here's a description of what we need to do from [SQLite Database System: Design and Implementation](https://play.google.com/store/books/details/Sibsankar_Haldar_SQLite_Database_System_Design_and?id=9Z6IQQnX1JEC&hl=en)
+简单的部分结束了。下面是对我们需要做的事情的描述，来自 [《SQLite Database System: Design and Implementation》](https://play.google.com/store/books/details/Sibsankar_Haldar_SQLite_Database_System_Design_and?id=9Z6IQQnX1JEC&hl=en)
 
-> If there is no space on the leaf node, we would split the existing entries residing there and the new one (being inserted) into two equal halves: lower and upper halves. (Keys on the upper half are strictly greater than those on the lower half.) We allocate a new leaf node, and move the upper half into the new node.
+> 如果叶节点上没有空间了，我们就把已有的条目和要插入的新条目分成相等的两半：下半部分和上半部分。（上半部分的键严格大于下半部分的键。）我们分配一个新的叶节点，并把上半部分移进去。
 
-
-Let's get a handle to the old node and create the new node:
+先拿到旧节点的句柄并创建新节点：
 
 ```diff
 +void leaf_node_split_and_insert(Cursor* cursor, uint32_t key, Row* value) {
@@ -64,7 +63,7 @@ Let's get a handle to the old node and create the new node:
 +  initialize_leaf_node(new_node);
 ```
 
-Next, copy every cell into its new location:
+接下来，把每个 cell 复制到它的新位置：
 
 ```diff
 +  /*
@@ -92,7 +91,7 @@ Next, copy every cell into its new location:
 +  }
 ```
 
-Update cell counts in each node's header:
+更新两个节点头部里的 cell 数量：
 
 ```diff
 +  /* Update cell count on both leaf nodes */
@@ -100,7 +99,7 @@ Update cell counts in each node's header:
 +  *(leaf_node_num_cells(new_node)) = LEAF_NODE_RIGHT_SPLIT_COUNT;
 ```
 
-Then we need to update the nodes' parent. If the original node was the root, it had no parent. In that case, create a new root node to act as the parent. I'll stub out the other branch for now:
+然后我们需要更新这些节点的父节点。如果原节点是根节点，它没有父节点。在这种情况下，创建一个新的根节点作为父节点。另一个分支我暂时先留个空壳：
 
 ```diff
 +  if (is_node_root(old_node)) {
@@ -112,9 +111,9 @@ Then we need to update the nodes' parent. If the original node was the root, it 
 +}
 ```
 
-## Allocating New Pages
+## 分配新页
 
-Let's go back and define a few new functions and constants. When we created a new leaf node, we put it in a page decided by `get_unused_page_num()`:
+回过头来定义几个新的函数和常量。我们创建新叶节点时，把它放到由 `get_unused_page_num()` 决定的页里：
 
 ```diff
 +/*
@@ -124,11 +123,11 @@ Let's go back and define a few new functions and constants. When we created a ne
 +uint32_t get_unused_page_num(Pager* pager) { return pager->num_pages; }
 ```
 
-For now, we're assuming that in a database with N pages, page numbers 0 through N-1 are allocated. Therefore we can always allocate page number N for new pages. Eventually after we implement deletion, some pages may become empty and their page numbers unused. To be more efficient, we could re-allocate those free pages.
+目前我们假设一个有 N 页的数据库中，第 0 到 N-1 页都已分配。因此我们总是可以把第 N 页分配给新页。等以后实现了删除，有些页可能会变空，它们的页号就空闲出来了。为了更高效，我们可以重新分配这些空闲页。
 
-## Leaf Node Sizes
+## 叶节点的大小
 
-To keep the tree balanced, we evenly distribute cells between the two new nodes. If a leaf node can hold N cells, then during a split we need to distribute N+1 cells between two nodes (N original cells plus one new one). I'm arbitrarily choosing the left node to get one more cell if N+1 is odd.
+为了让树保持平衡，我们在两个新节点之间平均分配 cell。如果一个叶节点能装 N 个 cell，那么拆分时需要在两个节点间分配 N+1 个 cell（原来的 N 个加一个新）。我随意选择当 N+1 是奇数时让左边节点多拿一个 cell。
 
 ```diff
 +const uint32_t LEAF_NODE_RIGHT_SPLIT_COUNT = (LEAF_NODE_MAX_CELLS + 1) / 2;
@@ -136,13 +135,13 @@ To keep the tree balanced, we evenly distribute cells between the two new nodes.
 +    (LEAF_NODE_MAX_CELLS + 1) - LEAF_NODE_RIGHT_SPLIT_COUNT;
 ```
 
-## Creating a New Root
+## 创建新根
 
-Here's how [SQLite Database System](https://play.google.com/store/books/details/Sibsankar_Haldar_SQLite_Database_System_Design_and?id=9Z6IQQnX1JEC&hl=en) explains the process of creating a new root node:
+下面是 [《SQLite Database System》](https://play.google.com/store/books/details/Sibsankar_Haldar_SQLite_Database_System_Design_and?id=9Z6IQQnX1JEC&hl=en) 对创建新根节点过程的解释：
 
-> Let N be the root node. First allocate two nodes, say L and R. Move lower half of N into L and the upper half into R. Now N is empty. Add 〈L, K,R〉 in N, where K is the max key in L. Page N remains the root. Note that the depth of the tree has increased by one, but the new tree remains height balanced without violating any B+-tree property.
+> 设 N 为根节点。先分配两个节点，记作 L 和 R。把 N 的下半部分移到 L，上半部分移到 R。此时 N 空了。在 N 中加入 〈L, K, R〉，其中 K 是 L 中最大的键。第 N 页仍然是根节点。注意树的深度增加了一层，但新树仍然保持高度平衡，没有违反任何 B+ 树的性质。
 
-At this point, we've already allocated the right child and moved the upper half into it. Our function takes the right child as input and allocates a new page to store the left child.
+到这一步，我们已经分配好了右子节点并把上半部分移了进去。我们的函数接收右子节点作为输入，再分配一个新页来存放左子节点。
 
 ```diff
 +void create_new_root(Table* table, uint32_t right_child_page_num) {
@@ -160,7 +159,7 @@ At this point, we've already allocated the right child and moved the upper half 
 +  void* left_child = get_page(table->pager, left_child_page_num);
 ```
 
-The old root is copied to the left child so we can reuse the root page:
+旧根节点被复制到左子节点，这样我们就能复用根页：
 
 ```diff
 +  /* Left child has data copied from old root */
@@ -168,7 +167,7 @@ The old root is copied to the left child so we can reuse the root page:
 +  set_node_root(left_child, false);
 ```
 
-Finally we initialize the root page as a new internal node with two children.
+最后我们把根页初始化成一个有两个子节点的新内部节点。
 
 ```diff
 +  /* Root node is a new internal node with one key and two children */
@@ -182,9 +181,9 @@ Finally we initialize the root page as a new internal node with two children.
 +}
 ```
 
-## Internal Node Format
+## 内部节点格式
 
-Now that we're finally creating an internal node, we have to define its layout. It starts with the common header, then the number of keys it contains, then the page number of its rightmost child. Internal nodes always have one more child pointer than they have keys. That extra child pointer is stored in the header.
+现在我们终于要创建内部节点了，必须定义它的布局。它先是公共头部，然后是它包含的键的数量，再然后是它最右侧子节点的页号。内部节点的子节点指针总是比键多一个。那多出来的一个子节点指针存在头部里。
 
 ```diff
 +/*
@@ -200,7 +199,7 @@ Now that we're finally creating an internal node, we have to define its layout. 
 +                                           INTERNAL_NODE_RIGHT_CHILD_SIZE;
 ```
 
-The body is an array of cells where each cell contains a child pointer and a key. Every key should be the maximum key contained in the child to its left.
+主体是一个 cell 数组，每个 cell 包含一个子节点指针和一个键。每个键都应该是它左侧子节点中最大的键。
 
 ```diff
 +/*
@@ -212,22 +211,22 @@ The body is an array of cells where each cell contains a child pointer and a key
 +    INTERNAL_NODE_CHILD_SIZE + INTERNAL_NODE_KEY_SIZE;
 ```
 
-Based on these constants, here's how the layout of an internal node will look:
+基于这些常量，内部节点的布局如下：
 
-{% include image.html url="assets/images/internal-node-format.png" description="Our internal node format" %}
+{% include image.html url="assets/images/internal-node-format.png" description="我们的内部节点格式" %}
 
-Notice our huge branching factor. Because each child pointer / key pair is so small, we can fit 510 keys and 511 child pointers in each internal node. That means we'll never have to traverse many layers of the tree to find a given key!
+注意我们巨大的分支因子。因为每个“子节点指针 / 键”对都很小，每个内部节点能放下 510 个键和 511 个子节点指针。这意味着我们永远不需要遍历很多层树才能找到给定的键！
 
-| # internal node layers | max # leaf nodes    | Size of all leaf nodes |
+| 内部节点层数 | 叶节点最大数量   | 所有叶节点的总大小 |
 |------------------------|---------------------|------------------------|
 | 0                      | 511^0 = 1           | 4 KB                   |
 | 1                      | 511^1 = 512         | ~2 MB                   |
 | 2                      | 511^2 = 261,121     | ~1 GB                   |
 | 3                      | 511^3 = 133,432,831 | ~550 GB                 |
 
-In actuality, we can't store a full 4 KB of data per leaf node due to the overhead of the header, keys, and wasted space. But we can search through something like 500 GB of data by loading only 4 pages from disk. This is why the B-Tree is a useful data structure for databases.
+实际上，由于头部、键和浪费空间的开销，我们无法在每个叶节点里存满 4 KB 数据。但我们只需从磁盘加载 4 页，就能搜索大约 500 GB 的数据。这就是为什么 B 树是一种对数据库很有用的数据结构。
 
-Here are the methods for reading and writing to an internal node:
+下面是读写内部节点的方法：
 
 ```diff
 +uint32_t* internal_node_num_keys(void* node) {
@@ -259,7 +258,7 @@ Here are the methods for reading and writing to an internal node:
 +}
 ```
 
-For an internal node, the maximum key is always its right key. For a leaf node, it's the key at the maximum index:
+对于内部节点，最大的键始终是它最右边的那个键。对于叶节点，则是索引最大处的键：
 
 ```diff
 +uint32_t get_node_max_key(void* node) {
@@ -272,9 +271,9 @@ For an internal node, the maximum key is always its right key. For a leaf node, 
 +}
 ```
 
-## Keeping Track of the Root
+## 跟踪根节点
 
-We're finally using the `is_root` field in the common node header. Recall that we use it to decide how to split a leaf node:
+我们终于用上了公共节点头里的 `is_root` 字段。回想一下，我们用它来决定如何拆分叶节点：
 
 ```c
   if (is_node_root(old_node)) {
@@ -286,7 +285,7 @@ We're finally using the `is_root` field in the common node header. Recall that w
 }
 ```
 
-Here are the getter and setter:
+下面是 getter 和 setter：
 
 ```diff
 +bool is_node_root(void* node) {
@@ -301,7 +300,7 @@ Here are the getter and setter:
 ```
 
 
-Initializing both types of nodes should default to setting `is_root` to false:
+初始化两种节点时都应默认把 `is_root` 设为 false：
 
 ```diff
  void initialize_leaf_node(void* node) {
@@ -317,7 +316,7 @@ Initializing both types of nodes should default to setting `is_root` to false:
 +}
 ```
 
-We should set `is_root` to true when creating the first node of the table:
+创建表中第一个节点时，我们应该把 `is_root` 设为 true：
 
 ```diff
      // New database file. Initialize page 0 as leaf node.
@@ -329,11 +328,11 @@ We should set `is_root` to true when creating the first node of the table:
    return table;
 ```
 
-## Printing the Tree
+## 打印树
 
-To help us visualize the state of the database, we should update our `.btree` metacommand to print a multi-level tree.
+为了帮助可视化数据库的状态，我们应该更新 `.btree` 元命令，让它能打印多层树。
 
-I'm going to replace the current `print_leaf_node()` function
+我要把现有的 `print_leaf_node()` 函数
 
 ```diff
 -void print_leaf_node(void* node) {
@@ -346,7 +345,7 @@ I'm going to replace the current `print_leaf_node()` function
 -}
 ```
 
-with a new recursive function that takes any node, then prints it and its children. It takes an indentation level as a parameter, which increases with each recursive call. I'm also adding a tiny helper function to indent.
+换成一个新的递归函数，它接收任意节点，打印该节点及其子节点。它接收一个缩进层级作为参数，每次递归调用时增加。我还加了一个很小的辅助函数来做缩进。
 
 ```diff
 +void indent(uint32_t level) {
@@ -387,7 +386,7 @@ with a new recursive function that takes any node, then prints it and its childr
 +}
 ```
 
-And update the call to the print function, passing an indentation level of zero.
+然后更新打印函数的调用，传入 0 作为缩进层级。
 
 ```diff
    } else if (strcmp(input_buffer->buffer, ".btree") == 0) {
@@ -397,7 +396,7 @@ And update the call to the print function, passing an indentation level of zero.
      return META_COMMAND_SUCCESS;
 ```
 
-Here's a test case for the new printing functionality!
+下面是新打印功能的测试用例！
 
 ```diff
 +  it 'allows printing out the structure of a 3-leaf-node btree' do
@@ -434,7 +433,7 @@ Here's a test case for the new printing functionality!
 +  end
 ```
 
-The new format is a little simplified, so we need to update the existing `.btree` test:
+新格式稍微简化了一些，所以我们需要更新现有的 `.btree` 测试：
 
 ```diff
        "db > Executed.",
@@ -453,7 +452,7 @@ The new format is a little simplified, so we need to update the existing `.btree
    end
 ```
 
-Here's the `.btree` output of the new test on its own:
+下面是这个新测试单独的 `.btree` 输出：
 
 ```
 Tree:
@@ -477,17 +476,17 @@ Tree:
     - 14
 ```
 
-On the least indented level, we see the root node (an internal node). It says `size 1` because it has one key. Indented one level, we see a leaf node, a key, and another leaf node. The key in the root node (7) is is the maximum key in the first leaf node. Every key greater than 7 is in the second leaf node.
+在缩进最少的一层，我们看到了根节点（一个内部节点）。它显示 `size 1`，因为它有一个键。缩进一层后，我们看到一个叶节点、一个键和另一个叶节点。根节点里的键（7）是第一个叶节点中最大的键。所有大于 7 的键都在第二个叶节点里。
 
-## A Major Problem
+## 一个大问题
 
-If you've been following along closely you may notice we've missed something big. Look what happens if we try to insert one additional row:
+如果你一直紧跟思路，可能会注意到我们漏掉了某个重要的东西。看看如果再试着插入一行会发生什么：
 
 ```
 db > insert 15 user15 person15@example.com
 Need to implement searching an internal node
 ```
 
-Whoops! Who wrote that TODO message? :P
+哎呀！是谁写的那条 TODO 消息？:P
 
-Next time we'll continue the epic B-tree saga by implementing search on a multi-level tree.
+下次我们会继续这部 B 树史诗，实现在多层树上的搜索。

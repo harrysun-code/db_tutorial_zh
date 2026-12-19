@@ -1,20 +1,20 @@
 ---
-title: Part 13 - Updating Parent Node After a Split
+title: 第 13 部分 - 拆分后更新父节点
 date: 2017-11-26
 ---
 
-For the next step on our epic b-tree implementation journey, we're going to handle fixing up the parent node after splitting a leaf. I'm going to use the following example as a reference:
+在我们这段史诗般的 B 树实现之旅中，下一步要处理的是拆分叶节点后修复父节点。我会用下面这个例子作为参考：
 
-{% include image.html url="assets/images/updating-internal-node.png" description="Example of updating internal node" %}
+{% include image.html url="assets/images/updating-internal-node.png" description="更新内部节点的示例" %}
 
-In this example, we add the key "3" to the tree. That causes the left leaf node to split. After the split we fix up the tree by doing the following:
+在这个例子中，我们往树里加入键 "3"。这导致左边的叶节点拆分。拆分后我们通过以下操作修复这棵树：
 
-1. Update the first key in the parent to be the maximum key in the left child ("3")
-2. Add a new child pointer / key pair after the updated key
-  - The new pointer points to the new child node
-  - The new key is the maximum key in the new child node ("5")
+1. 把父节点里的第一个键更新为左子节点中最大的键（"3"）
+2. 在这个更新后的键后面新增一组“子节点指针 / 键”
+  - 新指针指向新的子节点
+  - 新键是新子节点中最大的键（"5"）
 
-So first things first, replace our stub code with two new function calls: `update_internal_node_key()` for step 1 and `internal_node_insert()` for step 2
+所以首先要做的是，用两个新的函数调用替换我们的空壳代码：第 1 步用 `update_internal_node_key()`，第 2 步用 `internal_node_insert()`。
 
 
 ```diff
@@ -47,7 +47,7 @@ So first things first, replace our stub code with two new function calls: `updat
  }
 ```
 
-In order to get a reference to the parent, we need to start recording in each node a pointer to its parent node.
+为了拿到父节点的引用，我们需要开始在每个节点里记录一个指向其父节点的指针。
 
 ```diff
 +uint32_t* node_parent(void* node) { return node + PARENT_POINTER_OFFSET; }
@@ -62,7 +62,7 @@ In order to get a reference to the parent, we need to start recording in each no
  }
 ```
 
-Now we need to find the affected cell in the parent node. The child doesn't know its own page number, so we can't look for that. But it does know its own maximum key, so we can search the parent for that key.
+现在我们需要在父节点中找到受影响的那个 cell。子节点不知道自己的页号，所以没法按页号去找。但它知道自己最大的键，所以可以在父节点里搜索这个键。
 
 ```diff
 +void update_internal_node_key(void* node, uint32_t old_key, uint32_t new_key) {
@@ -71,7 +71,7 @@ Now we need to find the affected cell in the parent node. The child doesn't know
  }
 ```
 
-Inside `internal_node_find_child()` we'll reuse some code we already have for finding a key in an internal node. Refactor `internal_node_find()` to use the new helper method.
+在 `internal_node_find_child()` 里，我们会复用已有代码中在内部节点查找键的部分。重构 `internal_node_find()` 来使用这个新的辅助方法。
 
 ```diff
 -Cursor* internal_node_find(Table* table, uint32_t page_num, uint32_t key) {
@@ -107,7 +107,7 @@ Inside `internal_node_find_child()` we'll reuse some code we already have for fi
      case NODE_LEAF:
 ```
 
-Now we get to the heart of this article, implementing `internal_node_insert()`. I'll explain it in pieces.
+现在我们来到本文的核心：实现 `internal_node_insert()`。我分几段来讲。
 
 ```diff
 +void internal_node_insert(Table* table, uint32_t parent_page_num,
@@ -130,11 +130,11 @@ Now we get to the heart of this article, implementing `internal_node_insert()`. 
 +  }
 ```
 
-The index where the new cell (child/key pair) should be inserted depends on the maximum key in the new child. In the example we looked at, `child_max_key` would be 5 and `index` would be 1.
+插入新 cell（子节点/键对）的位置取决于新子节点中的最大键。在我们看的那个例子里，`child_max_key` 是 5，`index` 是 1。
 
-If there's no room in the internal node for another cell, throw an error. We'll implement that later.
+如果内部节点没有空间再放一个 cell，就抛错。我们以后再实现这个。
 
-Now let's look at the rest of the function:
+现在看看函数剩下的部分：
 
 ```diff
 +
@@ -160,13 +160,13 @@ Now let's look at the rest of the function:
 +}
 ```
 
-Because we store the rightmost child pointer separately from the rest of the child/key pairs, we have to handle things differently if the new child is going to become the rightmost child.
+因为我们把最右侧的子节点指针和其余的“子节点/键对”分开存放，所以如果新子节点要成为最右侧的子节点，就必须区别处理。
 
-In our example, we would get into the `else` block. First we make room for the new cell by shifting other cells one space to the right. (Although in our example there are 0 cells to shift)
+在我们的例子中，会进入 `else` 分支。首先我们把其他 cell 向右挪一格，给新 cell 腾出空间。（虽然在例子里其实没有 cell 需要挪。）
 
-Next, we write the new child pointer and key into the cell determined by `index`.
+接下来，我们把新的子节点指针和键写进由 `index` 决定的那个 cell。
 
-To reduce the size of testcases needed, I'm hardcoding `INTERNAL_NODE_MAX_CELLS` for now
+为了减少测试用例的规模，我先把 `INTERNAL_NODE_MAX_CELLS` 写死：
 
 ```diff
 @@ -126,6 +126,8 @@ const uint32_t INTERNAL_NODE_KEY_SIZE = sizeof(uint32_t);
@@ -177,7 +177,7 @@ To reduce the size of testcases needed, I'm hardcoding `INTERNAL_NODE_MAX_CELLS`
 +const uint32_t INTERNAL_NODE_MAX_CELLS = 3;
 ```
 
-Speaking of tests, our large-dataset test gets past our old stub and gets to our new one:
+说到测试，我们的大数据集测试越过了旧空壳，走到了新空壳：
 
 ```diff
 @@ -65,7 +65,7 @@ describe 'database' do
@@ -189,9 +189,9 @@ Speaking of tests, our large-dataset test gets past our old stub and gets to our
      ])
 ```
 
-Very satisfying, I know.
+非常令人满足，我知道。
 
-I'll add another test that prints a four-node tree. Just so we test more cases than sequential ids, this test will add records in a pseudorandom order.
+我再加一个测试来打印一棵有四片叶子的树。为了不只测试顺序递增的 id，这个测试会以伪随机的顺序添加记录。
 
 ```diff
 +  it 'allows printing out the structure of a 4-leaf-node btree' do
@@ -232,7 +232,7 @@ I'll add another test that prints a four-node tree. Just so we test more cases t
 +    result = run_script(script)
 ```
 
-As-is, it will output this:
+照原样，它会输出：
 
 ```
 - internal (size 3)
@@ -276,7 +276,7 @@ As-is, it will output this:
 db >
 ```
 
-Look carefully and you'll spot a bug:
+仔细看你会发现一个 bug：
 ```
     - 5
     - 6
@@ -284,9 +284,9 @@ Look carefully and you'll spot a bug:
   - key 1
 ```
 
-The key there should be 7, not 1!
+那里的键应该是 7，而不是 1！
 
-After a bunch of debugging, I discovered this was due to some bad pointer arithmetic.
+经过一番调试，我发现这是因为指针运算写错了。
 
 ```diff
  uint32_t* internal_node_key(void* node, uint32_t key_num) {
@@ -295,8 +295,8 @@ After a bunch of debugging, I discovered this was due to some bad pointer arithm
  }
 ```
 
-`INTERNAL_NODE_CHILD_SIZE` is 4. My intention here was to add 4 bytes to the result of `internal_node_cell()`, but since `internal_node_cell()` returns a `uint32_t*`, this it was actually adding `4 * sizeof(uint32_t)` bytes. I fixed it by casting to a `void*` before doing the arithmetic.
+`INTERNAL_NODE_CHILD_SIZE` 是 4。我的本意是给 `internal_node_cell()` 的结果加上 4 字节，但因为 `internal_node_cell()` 返回的是 `uint32_t*`，这实际上加的是 `4 * sizeof(uint32_t)` 字节。我通过在做运算前强制转换成 `void*` 修复了它。
 
-NOTE! [Pointer arithmetic on void pointers is not part of the C standard and may not work with your compiler](https://stackoverflow.com/questions/3523145/pointer-arithmetic-for-void-pointer-in-c/46238658#46238658). I may do an article in the future on portability, but I'm leaving my void pointer arithmetic for now.
+注意！[对 void 指针做指针运算不属于 C 标准，可能不适用于你的编译器](https://stackoverflow.com/questions/3523145/pointer-arithmetic-for-void-pointer-in-c/46238658#46238658)。我以后可能会写一篇关于可移植性的文章，但目前先保留我的 void 指针运算。
 
-Alright. One more step toward a fully-operational btree implementation. The next step should be splitting internal nodes. Until then!
+好了。朝完整可用的 B 树实现又迈了一步。下一步应该是拆分内部节点。回头见！

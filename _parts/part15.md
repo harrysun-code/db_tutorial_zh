@@ -1,16 +1,16 @@
 ---
-title: Part 15 - Where to go next
+title: 第 15 部分 - 接下来去哪里
 date: 2024-03-04
 ---
 
-This project is no longer under active development.
+本项目已不再积极维护。
 
-But if you'd like to keep learning how to make your own SQLite clone from scratch, or one of many other projects like Docker, Redis, Git or BitTorrent, try <a href="https://app.codecrafters.io/join?via=cstack"><b>CodeCrafters</b></a>.
+不过，如果你想继续学习如何从零开始编写自己的 SQLite 克隆，或者其他众多项目（如 Docker、Redis、Git 或 BitTorrent），可以试试 <a href="https://app.codecrafters.io/join?via=cstack"><b>CodeCrafters</b></a>。
 
-CodeCrafters maintains a <a href="https://github.com/codecrafters-io/build-your-own-x?tab=readme-ov-file#build-your-own-docker">pretty comprehensive list of "Build your own X" tutorials</a> including "Build your own Database".
+CodeCrafters 维护着一份<a href="https://github.com/codecrafters-io/build-your-own-x?tab=readme-ov-file#build-your-own-docker">相当全面的“Build your own X”教程列表</a>，其中包含“Build your own Database”。
 
-Plus, if your company has a learning and development budget, you can use it to pay for CodeCrafter's paid service:
+另外，如果你的公司有学习与发展预算，可以用它来购买 CodeCrafters 的付费服务：
 
 <a href="https://app.codecrafters.io/join?via=cstack"><img src="{{site.url}}{{site.baseurl}}/assets/images/code-crafters.jpeg" alt="{{ include.description }}"/></a>
 
-If you use my referral link, I get a commision.
+如果你使用我的推荐链接，我会得到一点佣金。

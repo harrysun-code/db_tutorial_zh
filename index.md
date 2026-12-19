@@ -1,23 +1,23 @@
 ---
-title: How Does a Database Work?
+title: 数据库是如何工作的？
 ---
 
-- What format is data saved in? (in memory and on disk)
-- When does it move from memory to disk?
-- Why can there only be one primary key per table?
-- How does rolling back a transaction work?
-- How are indexes formatted?
-- When and how does a full table scan happen?
-- What format is a prepared statement saved in?
+- 数据是以什么格式保存的？（在内存中和在磁盘上）
+- 数据什么时候从内存移到磁盘？
+- 为什么每张表只能有一个主键？
+- 事务回滚是怎么实现的？
+- 索引是以什么格式组织的？
+- 全表扫描在什么时候、以什么方式发生？
+- 预编译语句（prepared statement）以什么格式保存？
 
-In short, how does a database **work**?
+简而言之，数据库到底是怎么**工作**的？
 
-I'm building a clone of [sqlite](https://www.sqlite.org/arch.html) from scratch in C in order to understand, and I'm going to document my process as I go.
+我用 C 语言从零开始编写一个 [sqlite](https://www.sqlite.org/arch.html) 的克隆，以便理解其中的原理，并把过程记录下来。
 
-# Table of Contents
+# 目录
 {% for part in site.parts %}- [{{part.title}}]({{site.baseurl}}{{part.url}})
 {% endfor %}
 
-> "What I cannot create, I do not understand." -- [Richard Feynman](https://en.m.wikiquote.org/wiki/Richard_Feynman)
+> "凡我不能创造的，我就不能理解。" —— [理查德·费曼](https://en.m.wikiquote.org/wiki/Richard_Feynman)
 
-{% include image.html url="assets/images/arch2.gif" description="sqlite architecture (https://www.sqlite.org/arch.html)" %}
+{% include image.html url="assets/images/arch2.gif" description="sqlite 架构 (https://www.sqlite.org/arch.html)" %}

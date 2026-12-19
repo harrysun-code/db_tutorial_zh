@@ -1,11 +1,11 @@
 ---
-title: Part 9 - Binary Search and Duplicate Keys
+title: 第 9 部分 - 二分查找与重复键
 date: 2017-10-01
 ---
 
-Last time we noted that we're still storing keys in unsorted order. We're going to fix that problem, plus detect and reject duplicate keys.
+上次我们指出键仍然是无序存放的。这次要解决这个问题，同时检测并拒绝重复的键。
 
-Right now, our `execute_insert()` function always chooses to insert at the end of the table. Instead, we should search the table for the correct place to insert, then insert there. If the key already exists there, return an error.
+现在，我们的 `execute_insert()` 函数总是选择插到表的末尾。我们应该改成先在表中搜索正确的插入位置，然后插到那里。如果那个键已经存在，就返回错误。
 
 ```diff
 ExecuteResult execute_insert(Statement* statement, Table* table) {
@@ -31,7 +31,7 @@ ExecuteResult execute_insert(Statement* statement, Table* table) {
    leaf_node_insert(cursor, row_to_insert->id, row_to_insert);
 ```
 
-We don't need the `table_end()` function anymore.
+我们不再需要 `table_end()` 函数了。
 
 ```diff
 -Cursor* table_end(Table* table) {
@@ -48,7 +48,7 @@ We don't need the `table_end()` function anymore.
 -}
 ```
 
-We'll replace it with a method that searches the tree for a given key.
+我们用一个在树中搜索给定键的方法来代替它。
 
 ```diff
 +/*
@@ -69,7 +69,7 @@ We'll replace it with a method that searches the tree for a given key.
 +}
 ```
 
-I'm stubbing out the branch for internal nodes because we haven't implemented internal nodes yet. We can search the leaf node with binary search.
+内部节点的分支我先留了个空壳，因为我们还没实现内部节点。叶节点可以用二分查找来搜索。
 
 ```diff
 +Cursor* leaf_node_find(Table* table, uint32_t page_num, uint32_t key) {
@@ -102,12 +102,12 @@ I'm stubbing out the branch for internal nodes because we haven't implemented in
 +}
 ```
 
-This will either return
-- the position of the key,
-- the position of another key that we'll need to move if we want to insert the new key, or
-- the position one past the last key
+它会返回以下几种位置之一：
+- 该键所在的位置，
+- 另一个键的位置（如果想插入新键，就得把它挪开），或者
+- 最后一个键之后的位置
 
-Since we're now checking node type, we need functions to get and set that value in a node.
+既然我们现在要检查节点类型，就需要一些函数来获取和设置节点里的这个值。
 
 ```diff
 +NodeType get_node_type(void* node) {
@@ -121,9 +121,9 @@ Since we're now checking node type, we need functions to get and set that value 
 +}
 ```
 
-We have to cast to `uint8_t` first to ensure it's serialized as a single byte.
+我们必须先强制转换成 `uint8_t`，以确保它被序列化为单个字节。
 
-We also need to initialize node type.
+我们还需要初始化节点类型。
 
 ```diff
 -void initialize_leaf_node(void* node) { *leaf_node_num_cells(node) = 0; }
@@ -133,7 +133,7 @@ We also need to initialize node type.
 +}
 ```
 
-Lastly, we need to make and handle a new error code.
+最后，我们需要创建并处理一个新的错误码。
 
 ```diff
 -enum ExecuteResult_t { EXECUTE_SUCCESS, EXECUTE_TABLE_FULL };
@@ -156,7 +156,7 @@ Lastly, we need to make and handle a new error code.
          break;
 ```
 
-With these changes, our test can change to check for sorted order:
+有了这些改动，我们的测试就可以改成检查排序顺序了：
 
 ```diff
        "db > Executed.",
@@ -173,7 +173,7 @@ With these changes, our test can change to check for sorted order:
    end
 ```
 
-And we can add a new test for duplicate keys:
+我们还可以为重复键加一个新测试：
 
 ```diff
 +  it 'prints an error message if there is a duplicate id' do
@@ -194,4 +194,4 @@ And we can add a new test for duplicate keys:
 +  end
 ```
 
-That's it! Next up: implement splitting leaf nodes and creating internal nodes.
+就这样！下一步：实现拆分叶节点以及创建内部节点。
